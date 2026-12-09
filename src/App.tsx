@@ -72,8 +72,8 @@ const titles: Record<Tab, string> = {
 
 function PhoneShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-[100dvh] w-full justify-center bg-[var(--outer)]">
-      <div className="relative flex h-[100dvh] w-full max-w-[440px] flex-col overflow-hidden bg-[var(--canvas)] shadow-[0_0_70px_-25px_rgba(18,18,40,0.35)]">
+    <div className="app-shell-outer flex w-full justify-center bg-[var(--outer)]">
+      <div className="app-shell relative flex w-full max-w-[440px] flex-col overflow-hidden bg-[var(--canvas)] shadow-[0_0_70px_-25px_rgba(18,18,40,0.35)]">
         {children}
       </div>
     </div>

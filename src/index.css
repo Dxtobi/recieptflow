@@ -44,6 +44,19 @@ html, body, #root {
   height: 100%;
 }
 
+/* App shell sizing with fallbacks for older Safari (no dvh support).
+   padding-top keeps content clear of the status bar / notch when the
+   PWA runs edge-to-edge in standalone mode. */
+.app-shell-outer {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 body {
   background: var(--outer);
   color: var(--ink);
