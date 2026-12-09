@@ -7,6 +7,7 @@ import ReceiptForm from "./components/ReceiptForm";
 import QuickReceiptForm from "./components/QuickReceiptForm";
 import Divider from "./components/Divider";
 import InstallBanner, { usePWAInstall } from "./components/InstallPrompt";
+import { LogoMark } from "./components/Onboarding";
 import ReceiptPreview from "./components/ReceiptPreview";
 import Dashboard from "./components/Dashboard";
 import HistoryList from "./components/HistoryList";
@@ -115,7 +116,9 @@ function AuthScreen({
         <ArrowLeft className="h-4 w-4" /> Back
       </button>
 
-      <img src="/logo.png" alt="BillFlow logo" className="mx-auto mt-6 h-14 w-14 rounded-2xl object-cover shadow-[0_12px_26px_-14px_rgba(0,0,0,0.6)]" />
+      <div className="mx-auto mt-6 w-fit">
+        <LogoMark className="h-16 w-16" />
+      </div>
       <h1 className="mt-6 text-center text-[28px] font-extrabold tracking-[-0.045em]" style={{ color: "var(--ink)" }}>
         {isLogin ? "Welcome back" : "Create your account"}
       </h1>
@@ -416,6 +419,14 @@ function AppContent() {
   const [previewReceipt, setPreviewReceipt] = useState<Receipt | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  // Branded loading splash: covers the first paint so there is no
+  // unstyled flash while the app boots and the session restores.
+  const [booting, setBooting] = useState(true);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBooting(false), 1500);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     const checkSession = async () => {
@@ -714,6 +725,28 @@ function AppContent() {
 
   return (
     <PhoneShell>
+      {booting && (
+        <div
+          className="absolute inset-0 z-[80] flex flex-col items-center justify-center gap-5"
+          style={{ background: "var(--canvas)" }}
+          aria-label="Loading BillFlow"
+          role="status"
+        >
+          <div className="animate-[splashPulse_1.5s_ease-in-out]">
+            <LogoMark className="h-24 w-24" />
+          </div>
+          <p className="text-[19px] font-extrabold tracking-[-0.03em]" style={{ color: "var(--ink)" }}>
+            BillFlow
+          </p>
+          <div className="h-1 w-32 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+            <div
+              className="h-full w-full origin-left animate-[splashBar_1.4s_ease-out_forwards]"
+              style={{ background: "var(--accent)" }}
+            />
+          </div>
+        </div>
+      )}
+
       {appState === "welcome" && (
         <WelcomeScreen onStart={goOnboarding} onGuide={() => setShowGuide(true)} onSignIn={() => { setAuthMode("login"); setAppState("auth"); }} />
       )}
@@ -748,7 +781,7 @@ function AppContent() {
           <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
             {activeTab === "home" ? (
               <div className="flex min-w-0 items-center gap-3">
-                <img src="/logo.png" alt="BillFlow logo" className="h-10 w-10 shrink-0 rounded-[12px] object-cover" />
+                <LogoMark className="h-10 w-10 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>BillFlow</p>
                   <p className="truncate text-[14px] font-extrabold" style={{ color: "var(--ink)" }}>{store.businessProfile.name || "My Business"}</p>

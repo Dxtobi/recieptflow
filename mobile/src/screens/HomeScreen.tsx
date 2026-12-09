@@ -36,9 +36,9 @@ export default function HomeScreen() {
       <View className="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
         <View className="flex-row items-center gap-3 flex-1">
           <Image
-            source={require("../../assets/logo.png")}
-            className="w-10 h-10 rounded-[12px]"
-            resizeMode="cover"
+            source={theme === "dark" ? require("../../assets/logo-white.png") : require("../../assets/logo-black.png")}
+            className="w-10 h-10 shrink-0"
+            resizeMode="contain"
             accessibilityLabel="BillFlow logo"
           />
           <View className="flex-1">

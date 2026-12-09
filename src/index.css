@@ -93,6 +93,26 @@ input, button, textarea, select {
   to { transform: translateY(0); }
 }
 
+/* Boot splash: gentle logo pulse + determinate loading bar. */
+@keyframes splashPulse {
+  0% { opacity: 0.55; transform: scale(0.97); }
+  45% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.85; transform: scale(0.99); }
+}
+
+@keyframes splashBar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* Print CSS to make window.print() yield perfect PDFs */
 @media print {
   body {

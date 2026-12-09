@@ -106,6 +106,20 @@ function StepArt({ index }: { index: number }) {
   );
 }
 
+/**
+ * Brand mark with no background tile: the black-B mark on light surfaces,
+ * the white-B mark on dark surfaces. Transparent PNGs, so it sits directly
+ * on whatever background the theme provides.
+ */
+export function LogoMark({ className = "h-12 w-12" }: { className?: string }) {
+  return (
+    <>
+      <img src="/logo-black.png" alt="" aria-hidden="true" className={`${className} object-contain dark:hidden`} />
+      <img src="/logo-white.png" alt="" aria-hidden="true" className={`${className} hidden object-contain dark:block`} />
+    </>
+  );
+}
+
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { theme, toggleTheme } = useTheme();
   return (
@@ -134,7 +148,7 @@ export function WelcomeScreen({
     <div className="flex h-full flex-col px-7 pb-8 pt-10">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="BillFlow logo" className="h-12 w-12 shrink-0 rounded-2xl object-cover shadow-[0_10px_24px_-12px_rgba(0,0,0,0.6)]" />
+          <LogoMark className="h-12 w-12 shrink-0" />
           <div>
             <p className="text-[17px] font-extrabold leading-tight tracking-[-0.03em]" style={{ color: "var(--ink)" }}>BillFlow</p>
             <p className="text-[11px] font-medium" style={{ color: "var(--muted)" }}>Receipts, made simple</p>

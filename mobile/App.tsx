@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./global.css";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, View } from "react-native";
+import { Animated, Image, Text, View } from "react-native";
 import { NavigationContainer, DefaultTheme, DarkTheme } from "@react-navigation/native";
 import * as Linking from "expo-linking";
 import { ThemeProvider, useTheme } from "./src/theme";
@@ -49,8 +49,22 @@ function AppInner() {
   const [ready, setReady] = useState(false);
   const [initialRoute, setInitialRoute] = useState<"Welcome" | "Tabs">("Welcome");
   const dark = theme === "dark";
+  const pulse = useRef(new Animated.Value(0.6)).current;
+
+  // Gentle logo pulse while booting.
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.75, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
 
   useEffect(() => {
+    const startedAt = Date.now();
     (async () => {
       await useAppStore.getState().init();
 
@@ -68,6 +82,11 @@ function AppInner() {
         if (token && (await exchangeGoogleToken(token))) {
           setInitialRoute("Tabs");
         }
+      }
+      // Keep the branded splash up for ~1.5s total so cold start has no flash.
+      const remaining = 1500 - (Date.now() - startedAt);
+      if (remaining > 0) {
+        await new Promise((r) => setTimeout(r, remaining));
       }
       setReady(true);
     })();
@@ -89,8 +108,29 @@ function AppInner() {
 
   if (!ready) {
     return (
-      <View className="flex-1 items-center justify-center bg-zinc-50 dark:bg-zinc-950">
-        <ActivityIndicator size="large" color="#a1a1aa" />
+      <View className="flex-1 items-center justify-center bg-zinc-50 dark:bg-zinc-950 gap-5">
+        <Animated.View style={{ opacity: pulse }}>
+          <Image
+            source={dark ? require("./assets/logo-white.png") : require("./assets/logo-black.png")}
+            style={{ width: 96, height: 96 }}
+            resizeMode="contain"
+            accessibilityLabel="BillFlow logo"
+          />
+        </Animated.View>
+        <Text className="text-[19px] font-extrabold tracking-tight text-zinc-900 dark:text-white">BillFlow</Text>
+        <View className="h-1 w-32 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+          <Animated.View
+            className="h-full bg-indigo-600 dark:bg-indigo-400"
+            style={{
+              transform: [
+                {
+                  scaleX: pulse.interpolate({ inputRange: [0.6, 1], outputRange: [0.15, 1] }),
+                },
+              ],
+              transformOrigin: "left",
+            }}
+          />
+        </View>
       </View>
     );
   }

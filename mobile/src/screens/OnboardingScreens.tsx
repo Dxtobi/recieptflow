@@ -115,15 +115,16 @@ export function WelcomeScreen({
   onGuide: () => void;
   onSignIn: () => void;
 }) {
+  const { theme } = useTheme();
   return (
     <SafeAreaView className="flex-1 bg-zinc-50 dark:bg-zinc-950" edges={["top", "bottom"]}>
       <ScrollView contentContainerClassName="grow px-7 pb-6 pt-6" keyboardShouldPersistTaps="handled">
         <View className="flex-row items-start justify-between">
           <View className="flex-row items-center gap-3">
             <Image
-              source={require("../../assets/logo.png")}
-              className="w-12 h-12 rounded-2xl"
-              resizeMode="cover"
+              source={theme === "dark" ? require("../../assets/logo-white.png") : require("../../assets/logo-black.png")}
+              className="w-12 h-12"
+              resizeMode="contain"
               accessibilityLabel="BillFlow logo"
             />
             <View>
