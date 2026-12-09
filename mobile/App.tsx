@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./global.css";
 import { StatusBar } from "expo-status-bar";
-import { Animated, Image, Text, View } from "react-native";
+import { Animated, AppState, Image, Text, View } from "react-native";
 import { NavigationContainer, DefaultTheme, DarkTheme } from "@react-navigation/native";
 import * as Linking from "expo-linking";
 import { ThemeProvider, useTheme } from "./src/theme";
@@ -103,7 +103,17 @@ function AppInner() {
         });
       }
     });
-    return () => sub.remove();
+    // Sync any changes queued while offline when the app returns to foreground.
+    const appSub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void useAppStore.getState().syncOutbox();
+      }
+    });
+
+    return () => {
+      sub.remove();
+      appSub.remove();
+    };
   }, []);
 
   if (!ready) {

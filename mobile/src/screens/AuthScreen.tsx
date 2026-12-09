@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { View, Text, KeyboardAvoidingView, Platform, ScrollView, Pressable } from "react-native";
-import * as WebBrowser from "expo-web-browser";
 import { FileText, AlertCircle } from "lucide-react-native";
 import { Screen, Btn, Field, Card } from "../components/ui";
 import { useTheme } from "../theme";
-import { API_BASE, useAppStore } from "../store";
+import { useAppStore } from "../store";
 
 interface AuthScreenProps {
   mode: "login" | "register";
@@ -19,7 +18,6 @@ export default function AuthScreen({ mode, onModeChange, onSuccess, onBack }: Au
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const [googleLoading, setGoogleLoading] = useState(false);
 
   const autofillDemo = () => {
     setEmail("demo@receiptflow.com");
@@ -39,37 +37,6 @@ export default function AuthScreen({ mode, onModeChange, onSuccess, onBack }: Au
       onSuccess();
     } else {
       setFormError(store.error || "Invalid credentials");
-    }
-  };
-
-  const signInWithGoogle = async () => {
-    setGoogleLoading(true);
-    setFormError(null);
-    try {
-      const authUrl = `${API_BASE}/api/auth/google?mobile_redirect=receiptflow%3A%2F%2Fauth`;
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, "receiptflow://auth");
-      if (result.type !== "success" || !result.url) return;
-      const url = new URL(result.url);
-      const token = url.searchParams.get("token");
-      if (token) {
-        const res = await fetch(`${API_BASE}/api/auth/google/token`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-        const user = await res.json();
-        if (user.uid) {
-          await store.setUser(user);
-          onSuccess();
-          return;
-        }
-      }
-      setFormError("Google sign-in failed. Please try again.");
-    } catch (err) {
-      console.error("Google sign-in error", err);
-      setFormError("Google sign-in failed. Please try again.");
-    } finally {
-      setGoogleLoading(false);
     }
   };
 
@@ -117,19 +84,9 @@ export default function AuthScreen({ mode, onModeChange, onSuccess, onBack }: Au
             />
 
             <Btn loading={store.isLoading} onPress={handleSubmit}>
-              <Text className="text-xs font-bold text-white dark:text-zinc-950">
+              <Text className="text-xs font-bold text-white">
                 {mode === "login" ? "Sign In Now" : "Register Free"}
               </Text>
-            </Btn>
-
-            <View className="flex-row items-center gap-3 py-1">
-              <View className="flex-1 h-px bg-zinc-200 dark:bg-zinc-800" />
-              <Text className="text-[10px] uppercase font-bold tracking-wider text-zinc-400">Or</Text>
-              <View className="flex-1 h-px bg-zinc-200 dark:bg-zinc-800" />
-            </View>
-
-            <Btn variant="outline" loading={googleLoading} onPress={signInWithGoogle}>
-              <Text className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Sign in with Google</Text>
             </Btn>
 
             <View className="flex-row items-center gap-3 py-1">

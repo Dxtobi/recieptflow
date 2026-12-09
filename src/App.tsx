@@ -90,7 +90,6 @@ function AuthScreen({
   formError,
   isLoading,
   onSubmit,
-  onGoogle,
   onAutofillDemo,
   onBack,
   onGuest,
@@ -104,7 +103,6 @@ function AuthScreen({
   formError: string | null;
   isLoading: boolean;
   onSubmit: (e: React.FormEvent) => void;
-  onGoogle: () => void;
   onAutofillDemo: () => void;
   onBack: () => void;
   onGuest: () => void;
@@ -169,15 +167,6 @@ function AuthScreen({
         </button>
       </form>
 
-      <div className="my-6 flex items-center gap-3 text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-        <div className="h-px flex-1" style={{ background: "var(--line)" }} /> or <div className="h-px flex-1" style={{ background: "var(--line)" }} />
-      </div>
-
-      <button type="button" onClick={onGoogle} className="tap-target flex w-full items-center justify-center gap-2 rounded-2xl border py-3.5 text-[14px] font-bold transition active:scale-[0.98]" style={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--ink)" }}>
-        <span className="flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-extrabold" style={{ borderColor: "var(--line)" }}>G</span>
-        Continue with Google
-      </button>
-
       <div className="mt-auto pt-8 text-center text-[13px]" style={{ color: "var(--muted)" }}>
         <p>
           {isLogin ? "New here?" : "Already have an account?"}{" "}
@@ -197,6 +186,7 @@ function HomeView({
   currencySymbol,
   businessName,
   isRegisteredUser,
+  pendingSync = 0,
   onCreate,
   onOpenReceipt,
   onGo,
@@ -206,6 +196,7 @@ function HomeView({
   currencySymbol: string;
   businessName: string;
   isRegisteredUser: boolean;
+  pendingSync?: number;
   onCreate: () => void;
   onOpenReceipt: (r: Receipt) => void;
   onGo: (tab: Tab) => void;
@@ -219,6 +210,11 @@ function HomeView({
           {isRegisteredUser ? "Good to see you" : "Let's make a receipt"}
         </h2>
         <p className="mt-1 text-[13px]" style={{ color: "var(--muted)" }}>{businessName || "Your business, one tap away"}</p>
+        {pendingSync > 0 && (
+          <p className="mt-2 w-fit rounded-full px-3 py-1 text-[11px] font-bold" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
+            {pendingSync} {pendingSync === 1 ? "change" : "changes"} waiting to sync
+          </p>
+        )}
       </div>
 
       <button type="button" onClick={onCreate} className="relative block w-full overflow-hidden rounded-[26px] p-6 text-left shadow-[0_18px_36px_-20px_rgba(79,70,229,0.9)] transition active:scale-[0.99]" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
@@ -766,10 +762,6 @@ function AppContent() {
           formError={formError}
           isLoading={store.isLoading}
           onSubmit={authMode === "login" ? handleLoginSubmit : handleRegisterSubmit}
-          onGoogle={() => {
-            const apiBase = import.meta.env.VITE_API_URL || window.location.origin;
-            window.location.href = `${apiBase}/api/auth/google`;
-          }}
           onAutofillDemo={autofillDemo}
           onBack={() => setAppState("welcome")}
           onGuest={finishOnboarding}
@@ -810,6 +802,7 @@ function AppContent() {
                 currencySymbol={currencySymbol}
                 businessName={store.businessProfile.name}
                 isRegisteredUser={isRegisteredUser}
+                pendingSync={store.pendingSync}
                 onCreate={() => { setCreateMode("quick"); setActiveTab("create"); }}
                 onOpenReceipt={(r) => setPreviewReceipt(r)}
                 onGo={goTab}

@@ -23,6 +23,63 @@ const KEYS = {
   onboarding: "receiptflow-onboarding:v1",
 };
 
+/* Offline support for signed-in users: per-user cache + persistent outbox. */
+type OutboxKind =
+  | "createReceipt"
+  | "updateReceipt"
+  | "deleteReceipt"
+  | "createCustomer"
+  | "createProduct"
+  | "updateProfile";
+
+interface OutboxOp {
+  id: string;
+  kind: OutboxKind;
+  localId?: string;
+  targetId?: string;
+  payload?: any;
+  ts: number;
+}
+
+const cacheKey = (uid: string, kind: string) => `rf_cache:${uid}:${kind}`;
+const outboxKey = (uid: string) => `rf_outbox:${uid}`;
+
+async function readJSON<T>(key: string): Promise<T | null> {
+  try {
+    const v = await AsyncStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeJSON(key: string, value: unknown): Promise<void> {
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* best-effort */
+  }
+}
+
+async function loadOutbox(uid: string): Promise<OutboxOp[]> {
+  return (await readJSON<OutboxOp[]>(outboxKey(uid))) || [];
+}
+
+async function saveOutbox(uid: string, ops: OutboxOp[]): Promise<void> {
+  await writeJSON(outboxKey(uid), ops);
+}
+
+async function enqueueOp(uid: string, op: Omit<OutboxOp, "id" | "ts">): Promise<number> {
+  const ops = await loadOutbox(uid);
+  ops.push({ ...op, id: `${uid}_${Math.random().toString(36).substr(2, 9)}`, ts: Date.now() });
+  await saveOutbox(uid, ops);
+  return ops.length;
+}
+
+function isNetworkError(err: unknown): boolean {
+  return err instanceof TypeError;
+}
+
 function getDefaultCurrency(): string {
   // Use locale to pick a sensible default currency symbol
   try {
@@ -78,6 +135,7 @@ interface AppState {
   activeReceipt: Receipt;
   isLoading: boolean;
   error: string | null;
+  pendingSync: number;
 
   init: () => Promise<void>;
   login: (email: string, password: string) => Promise<boolean>;
@@ -101,6 +159,8 @@ interface AppState {
 
   setActiveReceipt: (receipt: Receipt) => void;
   resetActiveReceipt: () => void;
+
+  syncOutbox: () => Promise<void>;
 }
 
 function uid(prefix: string): string {
@@ -118,6 +178,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeReceipt: defaultReceipt(),
   isLoading: false,
   error: null,
+  pendingSync: 0,
 
   init: async () => {
     try {
@@ -128,13 +189,28 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       if (savedUser) {
         const user = JSON.parse(savedUser) as User;
-        set({ user, isGuest: false, businessProfile: user.businessProfile });
+        const [cachedReceipts, cachedCustomers, cachedProducts, pending] = await Promise.all([
+          readJSON<Receipt[]>(cacheKey(user.uid, "receipts")),
+          readJSON<Customer[]>(cacheKey(user.uid, "customers")),
+          readJSON<Product[]>(cacheKey(user.uid, "products")),
+          loadOutbox(user.uid),
+        ]);
+        set({
+          user,
+          isGuest: false,
+          businessProfile: user.businessProfile,
+          ...(cachedReceipts ? { receipts: cachedReceipts } : {}),
+          ...(cachedCustomers ? { customers: cachedCustomers } : {}),
+          ...(cachedProducts ? { products: cachedProducts } : {}),
+          pendingSync: pending.length,
+        });
         await Promise.all([
           get().fetchCustomers(),
           get().fetchProducts(),
           get().fetchReceipts(),
           get().fetchDashboardStats(),
         ]);
+        await get().syncOutbox();
       } else if (savedIsGuest === "true") {
         const [savedReceipts, savedProfile, savedCustomers, savedProducts] = await Promise.all([
           AsyncStorage.getItem(KEYS.guestReceipts),
@@ -180,6 +256,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         get().fetchReceipts(),
         get().fetchDashboardStats(),
       ]);
+      await get().syncOutbox();
       return true;
     } catch (err: any) {
       set({ error: err.message, isLoading: false });
@@ -284,6 +361,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       await AsyncStorage.setItem(KEYS.user, JSON.stringify(updatedUser));
       return true;
     } catch (err: any) {
+      if (isNetworkError(err)) {
+        const updatedUser = { ...user, businessProfile: updatedProfile };
+        set({ user: updatedUser, businessProfile: updatedProfile, isLoading: false });
+        await AsyncStorage.setItem(KEYS.user, JSON.stringify(updatedUser));
+        const pending = await enqueueOp(user.uid, { kind: "updateProfile", payload: updatedProfile });
+        set({ pendingSync: pending });
+        return true;
+      }
       set({ error: err.message, isLoading: false });
       return false;
     }
@@ -297,9 +382,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.ok) {
         const customers = await res.json();
         set({ customers });
+        await writeJSON(cacheKey(user.uid, "customers"), customers);
+      } else {
+        const cached = await readJSON<Customer[]>(cacheKey(user.uid, "customers"));
+        if (cached) set({ customers: cached });
       }
     } catch (e) {
-      console.error("Error fetching customers", e);
+      const cached = await readJSON<Customer[]>(cacheKey(user.uid, "customers"));
+      if (cached) set({ customers: cached });
+      else console.error("Error fetching customers", e);
     }
   },
 
@@ -324,10 +415,21 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (res.ok) {
         const newCustomer = await res.json();
-        set({ customers: [...customers, newCustomer] });
+        const updated = [...get().customers, newCustomer];
+        set({ customers: updated });
+        await writeJSON(cacheKey(user.uid, "customers"), updated);
         return newCustomer;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const local: Customer = { customerId: `local_${uid("cust")}`, userId: user.uid, ...customer };
+        const updated = [...get().customers, local];
+        set({ customers: updated });
+        await writeJSON(cacheKey(user.uid, "customers"), updated);
+        const pending = await enqueueOp(user.uid, { kind: "createCustomer", localId: local.customerId, payload: customer });
+        set({ pendingSync: pending });
+        return local;
+      }
       console.error("Error adding customer", e);
     }
     return null;
@@ -341,9 +443,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.ok) {
         const products = await res.json();
         set({ products });
+        await writeJSON(cacheKey(user.uid, "products"), products);
+      } else {
+        const cached = await readJSON<Product[]>(cacheKey(user.uid, "products"));
+        if (cached) set({ products: cached });
       }
     } catch (e) {
-      console.error("Error fetching products", e);
+      const cached = await readJSON<Product[]>(cacheKey(user.uid, "products"));
+      if (cached) set({ products: cached });
+      else console.error("Error fetching products", e);
     }
   },
 
@@ -368,10 +476,21 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (res.ok) {
         const newProduct = await res.json();
-        set({ products: [...products, newProduct] });
+        const updated = [...get().products, newProduct];
+        set({ products: updated });
+        await writeJSON(cacheKey(user.uid, "products"), updated);
         return newProduct;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const local: Product = { productId: `local_${uid("prod")}`, userId: user.uid, ...product };
+        const updated = [...get().products, local];
+        set({ products: updated });
+        await writeJSON(cacheKey(user.uid, "products"), updated);
+        const pending = await enqueueOp(user.uid, { kind: "createProduct", localId: local.productId, payload: product });
+        set({ pendingSync: pending });
+        return local;
+      }
       console.error("Error adding product", e);
     }
     return null;
@@ -385,9 +504,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.ok) {
         const receipts = await res.json();
         set({ receipts });
+        await writeJSON(cacheKey(user.uid, "receipts"), receipts);
+      } else {
+        const cached = await readJSON<Receipt[]>(cacheKey(user.uid, "receipts"));
+        if (cached) set({ receipts: cached });
       }
     } catch (e) {
-      console.error("Error fetching receipts", e);
+      const cached = await readJSON<Receipt[]>(cacheKey(user.uid, "receipts"));
+      if (cached) set({ receipts: cached });
+      else console.error("Error fetching receipts", e);
     }
   },
 
@@ -414,11 +539,29 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (res.ok) {
         const newReceipt = await res.json();
-        set({ receipts: [newReceipt, ...receipts] });
+        const updated = [newReceipt, ...get().receipts];
+        set({ receipts: updated });
+        await writeJSON(cacheKey(user.uid, "receipts"), updated);
         await get().fetchDashboardStats();
         return newReceipt;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const { receiptId: _drop, ...payload } = receipt;
+        const local: Receipt = {
+          ...receipt,
+          receiptId: `local_${uid("rec")}`,
+          userId: user.uid,
+          createdAt: new Date().toISOString(),
+        };
+        const updated = [local, ...get().receipts];
+        set({ receipts: updated });
+        await writeJSON(cacheKey(user.uid, "receipts"), updated);
+        const pending = await enqueueOp(user.uid, { kind: "createReceipt", localId: local.receiptId, payload });
+        set({ pendingSync: pending });
+        await get().fetchDashboardStats();
+        return local;
+      }
       console.error("Error adding receipt", e);
     }
     return null;
@@ -441,13 +584,22 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (res.ok) {
         const updatedReceipt = await res.json();
-        set({
-          receipts: receipts.map((r) => (r.receiptId === receiptId ? updatedReceipt : r)),
-        });
+        const updated = get().receipts.map((r) => (r.receiptId === receiptId ? updatedReceipt : r));
+        set({ receipts: updated });
+        await writeJSON(cacheKey(user.uid, "receipts"), updated);
         await get().fetchDashboardStats();
         return true;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const updated = get().receipts.map((r) => (r.receiptId === receiptId ? { ...r, ...receipt } : r));
+        set({ receipts: updated });
+        await writeJSON(cacheKey(user.uid, "receipts"), updated);
+        const pending = await enqueueOp(user.uid, { kind: "updateReceipt", targetId: receiptId, payload: receipt });
+        set({ pendingSync: pending });
+        await get().fetchDashboardStats();
+        return true;
+      }
       console.error("Error updating receipt", e);
     }
     return false;
@@ -468,11 +620,29 @@ export const useAppStore = create<AppState>((set, get) => ({
         method: "DELETE",
       });
       if (res.ok) {
-        set({ receipts: receipts.filter((r) => r.receiptId !== receiptId) });
+        const updated = get().receipts.filter((r) => r.receiptId !== receiptId);
+        set({ receipts: updated });
+        await writeJSON(cacheKey(user.uid, "receipts"), updated);
         await get().fetchDashboardStats();
         return true;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const updated = get().receipts.filter((r) => r.receiptId !== receiptId);
+        set({ receipts: updated });
+        await writeJSON(cacheKey(user.uid, "receipts"), updated);
+        if (receiptId.startsWith("local_")) {
+          const ops = await loadOutbox(user.uid);
+          const remaining = ops.filter((op) => op.localId !== receiptId && op.targetId !== receiptId);
+          await saveOutbox(user.uid, remaining);
+          set({ pendingSync: remaining.length });
+        } else {
+          const pending = await enqueueOp(user.uid, { kind: "deleteReceipt", targetId: receiptId });
+          set({ pendingSync: pending });
+        }
+        await get().fetchDashboardStats();
+        return true;
+      }
       console.error("Error deleting receipt", e);
     }
     return false;
@@ -490,9 +660,99 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.ok) {
         const dashboardStats = await res.json();
         set({ dashboardStats });
+      } else {
+        set({ dashboardStats: computeGuestStats(get().receipts) });
       }
     } catch (e) {
-      console.error("Error fetching dashboard statistics", e);
+      set({ dashboardStats: computeGuestStats(get().receipts) });
+    }
+  },
+
+  syncOutbox: async () => {
+    const { user, isGuest } = get();
+    if (!user || isGuest) return;
+
+    let ops = await loadOutbox(user.uid);
+    set({ pendingSync: ops.length });
+
+    while (ops.length > 0) {
+      const op = ops[0];
+      try {
+        if (op.kind === "createReceipt") {
+          const res = await api("/api/receipts", {
+            method: "POST",
+            body: JSON.stringify({ userId: user.uid, ...op.payload }),
+          });
+          if (!res.ok) break;
+          const created = (await res.json()) as Receipt;
+          const serverId = created.receiptId;
+          const current = get().receipts;
+          const updated = current.some((r) => r.receiptId === op.localId)
+            ? current.map((r) => (r.receiptId === op.localId ? created : r))
+            : [created, ...current];
+          set({ receipts: updated });
+          await writeJSON(cacheKey(user.uid, "receipts"), updated);
+          ops = ops.slice(1).map((o) => ({ ...o, targetId: o.targetId === op.localId ? serverId : o.targetId }));
+        } else if (op.kind === "createCustomer") {
+          const res = await api("/api/customers", {
+            method: "POST",
+            body: JSON.stringify({ userId: user.uid, ...op.payload }),
+          });
+          if (!res.ok) break;
+          const created = (await res.json()) as Customer;
+          const currentC = get().customers;
+          const updated = currentC.some((c) => c.customerId === op.localId)
+            ? currentC.map((c) => (c.customerId === op.localId ? created : c))
+            : [...currentC, created];
+          set({ customers: updated });
+          await writeJSON(cacheKey(user.uid, "customers"), updated);
+          ops = ops.slice(1).map((o) => ({ ...o, targetId: o.targetId === op.localId ? created.customerId : o.targetId }));
+        } else if (op.kind === "createProduct") {
+          const res = await api("/api/products", {
+            method: "POST",
+            body: JSON.stringify({ userId: user.uid, ...op.payload }),
+          });
+          if (!res.ok) break;
+          const created = (await res.json()) as Product;
+          const currentP = get().products;
+          const updated = currentP.some((p) => p.productId === op.localId)
+            ? currentP.map((p) => (p.productId === op.localId ? created : p))
+            : [...currentP, created];
+          set({ products: updated });
+          await writeJSON(cacheKey(user.uid, "products"), updated);
+          ops = ops.slice(1);
+        } else if (op.kind === "updateReceipt") {
+          const res = await api(`/api/receipts/${op.targetId}`, {
+            method: "PUT",
+            body: JSON.stringify({ userId: user.uid, ...op.payload }),
+          });
+          if (!res.ok) break;
+          ops = ops.slice(1);
+        } else if (op.kind === "deleteReceipt") {
+          const res = await api(`/api/receipts/${op.targetId}?userId=${user.uid}`, { method: "DELETE" });
+          if (!res.ok) break;
+          ops = ops.slice(1);
+        } else if (op.kind === "updateProfile") {
+          const res = await api("/api/business/profile", {
+            method: "POST",
+            body: JSON.stringify({ userId: user.uid, businessProfile: op.payload }),
+          });
+          if (!res.ok) break;
+          ops = ops.slice(1);
+        } else {
+          ops = ops.slice(1);
+        }
+        await saveOutbox(user.uid, ops);
+        set({ pendingSync: ops.length });
+      } catch (e) {
+        break;
+      }
+    }
+
+    set({ pendingSync: ops.length });
+    if (ops.length === 0) {
+      await Promise.all([get().fetchReceipts(), get().fetchCustomers(), get().fetchProducts()]);
+      await get().fetchDashboardStats();
     }
   },
 

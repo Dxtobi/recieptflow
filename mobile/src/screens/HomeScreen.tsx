@@ -59,6 +59,13 @@ export default function HomeScreen() {
           {isRegisteredUser ? "Good to see you" : "Let's make a receipt"}
         </Text>
         <Text className="text-[13px] text-zinc-500 mt-1">{businessName}</Text>
+        {store.pendingSync > 0 ? (
+          <View className="mt-2 self-start rounded-full bg-indigo-50 dark:bg-indigo-950 px-3 py-1">
+            <Text className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+              {store.pendingSync} {store.pendingSync === 1 ? "change" : "changes"} waiting to sync
+            </Text>
+          </View>
+        ) : null}
 
         <Pressable
           onPress={() => navigation.navigate("Create", { mode: "quick" })}

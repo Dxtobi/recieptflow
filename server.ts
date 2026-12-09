@@ -383,15 +383,15 @@ app.post("/api/receipts", async (req, res) => {
     paymentStatus, paymentMethod, notes, templateStyle,
   } = req.body;
 
-  if (!userId || !receiptNumber || !customerName) {
-    return res.status(400).json({ error: "User ID, Receipt Number, and Customer Name are required" });
+  if (!userId || !receiptNumber) {
+    return res.status(400).json({ error: "User ID and Receipt Number are required" });
   }
 
   const newReceipt = await ReceiptModel.create({
     receiptId: uid("rec"),
     userId,
     customerId: customerId || "",
-    customerName,
+    customerName: customerName || "Walk-in customer",
     receiptNumber,
     issueDate: issueDate || new Date().toISOString().split('T')[0],
     items: items || [],

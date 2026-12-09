@@ -22,6 +22,7 @@ interface AppState {
   activeReceipt: Receipt;
   isLoading: boolean;
   error: string | null;
+  pendingSync: number;
 
   // Actions
   init: () => Promise<void>;
@@ -50,6 +51,9 @@ interface AppState {
   // Receipt Creation Form States
   setActiveReceipt: (receipt: Receipt) => void;
   resetActiveReceipt: () => void;
+
+  // Offline support: push queued changes made while offline
+  syncOutbox: () => Promise<void>;
 }
 
 function getUserCurrency(): string {
@@ -100,6 +104,98 @@ const defaultReceipt = (): Receipt => ({
   templateStyle: "classic"
 });
 
+/* ------------------------------------------------------------------ */
+/* Offline support for signed-in users                                 */
+/* - Server data is cached per user in localStorage and served when    */
+/*   the network is unavailable.                                       */
+/* - Mutations that fail with a network error are applied locally and  */
+/*   queued in a persistent outbox, then synced on reconnect/relaunch. */
+/* ------------------------------------------------------------------ */
+
+type OutboxKind =
+  | "createReceipt"
+  | "updateReceipt"
+  | "deleteReceipt"
+  | "createCustomer"
+  | "createProduct"
+  | "updateProfile";
+
+interface OutboxOp {
+  id: string;
+  kind: OutboxKind;
+  localId?: string; // temp id of a locally-created entity
+  targetId?: string; // entity id for update/delete
+  payload?: any;
+  ts: number;
+}
+
+const cacheKey = (uid: string, kind: string) => `rf_cache:${uid}:${kind}`;
+const outboxKey = (uid: string) => `rf_outbox:${uid}`;
+
+function readJSON<T>(key: string): T | null {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJSON(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full/blocked: cache is best-effort */
+  }
+}
+
+function loadOutbox(uid: string): OutboxOp[] {
+  return readJSON<OutboxOp[]>(outboxKey(uid)) || [];
+}
+
+function saveOutbox(uid: string, ops: OutboxOp[]): void {
+  writeJSON(outboxKey(uid), ops);
+}
+
+function enqueueOp(uid: string, op: Omit<OutboxOp, "id" | "ts">): number {
+  const ops = loadOutbox(uid);
+  ops.push({
+    ...op,
+    id: `${uid}_${Math.random().toString(36).substr(2, 9)}`,
+    ts: Date.now(),
+  });
+  saveOutbox(uid, ops);
+  return ops.length;
+}
+
+/** fetch() throws TypeError only for network failures (offline/DNS/down). */
+function isNetworkError(err: unknown): boolean {
+  return err instanceof TypeError;
+}
+
+function computeLocalStats(receipts: Receipt[]): DashboardStats {
+  const todayStr = new Date().toISOString().split("T")[0];
+  const currentMonthStr = new Date().toISOString().slice(0, 7);
+  let todaySales = 0;
+  let monthlySales = 0;
+  let revenue = 0;
+  const customerSales: Record<string, number> = {};
+  receipts.forEach((r) => {
+    const amount = Number(r.total) || 0;
+    if (r.paymentStatus === "paid") revenue += amount;
+    if (r.issueDate === todayStr) todaySales += amount;
+    if (r.issueDate && r.issueDate.startsWith(currentMonthStr)) monthlySales += amount;
+    if (r.customerName) customerSales[r.customerName] = (customerSales[r.customerName] || 0) + amount;
+  });
+  const topCustomers = Object.entries(customerSales)
+    .map(([name, total]) => ({ name, total }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 5);
+  return { todaySales, monthlySales, receiptCount: receipts.length, revenue, topCustomers };
+}
+
+let onlineHooked = false;
+
 export const useAppStore = create<AppState>((set, get) => ({
   user: null,
   isGuest: false,
@@ -111,20 +207,51 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeReceipt: defaultReceipt(),
   isLoading: false,
   error: null,
+  pendingSync: 0,
 
   init: async () => {
     // Attempt to restore user session from localStorage
     const savedUser = localStorage.getItem("rf_user");
     const savedIsGuest = localStorage.getItem("rf_isGuest");
-    
+
+    if (!onlineHooked && typeof window !== "undefined") {
+      onlineHooked = true;
+      window.addEventListener("online", () => {
+        // Sync queued changes first, then refresh from the server, so a
+        // refresh never clobbers not-yet-synced local entities.
+        void (async () => {
+          await get().syncOutbox();
+          await Promise.all([
+            get().fetchReceipts(),
+            get().fetchCustomers(),
+            get().fetchProducts(),
+          ]);
+          await get().fetchDashboardStats();
+        })();
+      });
+    }
+
     if (savedUser) {
       const user = JSON.parse(savedUser) as User;
-      set({ user, isGuest: false, businessProfile: user.businessProfile });
-      // Fetch user data
+      // Preload last-known server data so the app works instantly offline.
+      const cachedReceipts = readJSON<Receipt[]>(cacheKey(user.uid, "receipts"));
+      const cachedCustomers = readJSON<Customer[]>(cacheKey(user.uid, "customers"));
+      const cachedProducts = readJSON<Product[]>(cacheKey(user.uid, "products"));
+      set({
+        user,
+        isGuest: false,
+        businessProfile: user.businessProfile,
+        ...(cachedReceipts ? { receipts: cachedReceipts } : {}),
+        ...(cachedCustomers ? { customers: cachedCustomers } : {}),
+        ...(cachedProducts ? { products: cachedProducts } : {}),
+        pendingSync: loadOutbox(user.uid).length,
+      });
+      // Fetch user data (refreshes caches when online; keeps cache offline)
       await get().fetchCustomers();
       await get().fetchProducts();
       await get().fetchReceipts();
       await get().fetchDashboardStats();
+      void get().syncOutbox();
     } else if (savedIsGuest === "true") {
       // Guest mode session recovery
       const savedReceipts = localStorage.getItem("rf_guest_receipts");
@@ -163,6 +290,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       await get().fetchProducts();
       await get().fetchReceipts();
       await get().fetchDashboardStats();
+      void get().syncOutbox();
       return true;
     } catch (err: any) {
       set({ error: err.message, isLoading: false });
@@ -255,12 +383,21 @@ export const useAppStore = create<AppState>((set, get) => ({
         body: JSON.stringify({ userId: user.uid, businessProfile: updatedProfile })
       });
       if (!res.ok) throw new Error("Failed to update business profile");
-      
+
       const updatedUser = { ...user, businessProfile: updatedProfile };
       set({ user: updatedUser, businessProfile: updatedProfile, isLoading: false });
       localStorage.setItem("rf_user", JSON.stringify(updatedUser));
       return true;
     } catch (err: any) {
+      if (isNetworkError(err)) {
+        // Offline: apply locally and sync when back online.
+        const updatedUser = { ...user, businessProfile: updatedProfile };
+        set({ user: updatedUser, businessProfile: updatedProfile, isLoading: false });
+        localStorage.setItem("rf_user", JSON.stringify(updatedUser));
+        const pending = enqueueOp(user.uid, { kind: "updateProfile", payload: updatedProfile });
+        set({ pendingSync: pending });
+        return true;
+      }
       set({ error: err.message, isLoading: false });
       return false;
     }
@@ -274,9 +411,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.ok) {
         const customers = await res.json();
         set({ customers });
+        writeJSON(cacheKey(user.uid, "customers"), customers);
+      } else {
+        const cached = readJSON<Customer[]>(cacheKey(user.uid, "customers"));
+        if (cached) set({ customers: cached });
       }
     } catch (e) {
-      console.error("Error fetching customers", e);
+      // Offline: serve the last-known list.
+      const cached = readJSON<Customer[]>(cacheKey(user.uid, "customers"));
+      if (cached) set({ customers: cached });
+      else console.error("Error fetching customers", e);
     }
   },
 
@@ -301,10 +445,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (res.ok) {
         const newCustomer = await res.json();
-        set({ customers: [...customers, newCustomer] });
+        const updated = [...get().customers, newCustomer];
+        set({ customers: updated });
+        writeJSON(cacheKey(user.uid, "customers"), updated);
         return newCustomer;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const local: Customer = {
+          customerId: "local_" + Math.random().toString(36).substr(2, 9),
+          userId: user.uid,
+          ...customer,
+        };
+        const updated = [...get().customers, local];
+        set({ customers: updated });
+        writeJSON(cacheKey(user.uid, "customers"), updated);
+        const pending = enqueueOp(user.uid, { kind: "createCustomer", localId: local.customerId, payload: customer });
+        set({ pendingSync: pending });
+        return local;
+      }
       console.error("Error adding customer", e);
     }
     return null;
@@ -318,9 +477,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.ok) {
         const products = await res.json();
         set({ products });
+        writeJSON(cacheKey(user.uid, "products"), products);
+      } else {
+        const cached = readJSON<Product[]>(cacheKey(user.uid, "products"));
+        if (cached) set({ products: cached });
       }
     } catch (e) {
-      console.error("Error fetching products", e);
+      const cached = readJSON<Product[]>(cacheKey(user.uid, "products"));
+      if (cached) set({ products: cached });
+      else console.error("Error fetching products", e);
     }
   },
 
@@ -345,10 +510,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (res.ok) {
         const newProduct = await res.json();
-        set({ products: [...products, newProduct] });
+        const updated = [...get().products, newProduct];
+        set({ products: updated });
+        writeJSON(cacheKey(user.uid, "products"), updated);
         return newProduct;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const local: Product = {
+          productId: "local_" + Math.random().toString(36).substr(2, 9),
+          userId: user.uid,
+          ...product,
+        };
+        const updated = [...get().products, local];
+        set({ products: updated });
+        writeJSON(cacheKey(user.uid, "products"), updated);
+        const pending = enqueueOp(user.uid, { kind: "createProduct", localId: local.productId, payload: product });
+        set({ pendingSync: pending });
+        return local;
+      }
       console.error("Error adding product", e);
     }
     return null;
@@ -362,9 +542,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.ok) {
         const receipts = await res.json();
         set({ receipts });
+        writeJSON(cacheKey(user.uid, "receipts"), receipts);
+      } else {
+        const cached = readJSON<Receipt[]>(cacheKey(user.uid, "receipts"));
+        if (cached) set({ receipts: cached });
       }
     } catch (e) {
-      console.error("Error fetching receipts", e);
+      const cached = readJSON<Receipt[]>(cacheKey(user.uid, "receipts"));
+      if (cached) set({ receipts: cached });
+      else console.error("Error fetching receipts", e);
     }
   },
 
@@ -391,11 +577,29 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (res.ok) {
         const newReceipt = await res.json();
-        set({ receipts: [newReceipt, ...receipts] });
+        const updated = [newReceipt, ...get().receipts];
+        set({ receipts: updated });
+        writeJSON(cacheKey(user.uid, "receipts"), updated);
         await get().fetchDashboardStats();
         return newReceipt;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const { receiptId: _drop, ...payload } = receipt;
+        const local: Receipt = {
+          ...receipt,
+          receiptId: "local_" + Math.random().toString(36).substr(2, 9),
+          userId: user.uid,
+          createdAt: new Date().toISOString(),
+        };
+        const updated = [local, ...get().receipts];
+        set({ receipts: updated });
+        writeJSON(cacheKey(user.uid, "receipts"), updated);
+        const pending = enqueueOp(user.uid, { kind: "createReceipt", localId: local.receiptId, payload });
+        set({ pendingSync: pending });
+        await get().fetchDashboardStats();
+        return local;
+      }
       console.error("Error adding receipt", e);
     }
     return null;
@@ -420,13 +624,22 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (res.ok) {
         const updatedReceipt = await res.json();
-        set({
-          receipts: receipts.map((r) => r.receiptId === receiptId ? updatedReceipt : r)
-        });
+        const updated = get().receipts.map((r) => r.receiptId === receiptId ? updatedReceipt : r);
+        set({ receipts: updated });
+        writeJSON(cacheKey(user.uid, "receipts"), updated);
         await get().fetchDashboardStats();
         return true;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const updated = get().receipts.map((r) => (r.receiptId === receiptId ? { ...r, ...receipt } : r));
+        set({ receipts: updated });
+        writeJSON(cacheKey(user.uid, "receipts"), updated);
+        const pending = enqueueOp(user.uid, { kind: "updateReceipt", targetId: receiptId, payload: receipt });
+        set({ pendingSync: pending });
+        await get().fetchDashboardStats();
+        return true;
+      }
       console.error("Error updating receipt", e);
     }
     return false;
@@ -447,11 +660,31 @@ export const useAppStore = create<AppState>((set, get) => ({
         method: "DELETE"
       });
       if (res.ok) {
-        set({ receipts: receipts.filter((r) => r.receiptId !== receiptId) });
+        const updated = get().receipts.filter((r) => r.receiptId !== receiptId);
+        set({ receipts: updated });
+        writeJSON(cacheKey(user.uid, "receipts"), updated);
         await get().fetchDashboardStats();
         return true;
       }
     } catch (e) {
+      if (isNetworkError(e)) {
+        const updated = get().receipts.filter((r) => r.receiptId !== receiptId);
+        set({ receipts: updated });
+        writeJSON(cacheKey(user.uid, "receipts"), updated);
+        if (receiptId.startsWith("local_")) {
+          // Never reached the server: drop its queued ops instead of queueing a delete.
+          const remaining = loadOutbox(user.uid).filter(
+            (op) => op.localId !== receiptId && op.targetId !== receiptId
+          );
+          saveOutbox(user.uid, remaining);
+          set({ pendingSync: remaining.length });
+        } else {
+          const pending = enqueueOp(user.uid, { kind: "deleteReceipt", targetId: receiptId });
+          set({ pendingSync: pending });
+        }
+        await get().fetchDashboardStats();
+        return true;
+      }
       console.error("Error deleting receipt", e);
     }
     return false;
@@ -460,25 +693,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   fetchDashboardStats: async () => {
     const { user, isGuest } = get();
     if (isGuest) {
-      const receipts = get().receipts;
-      const todayStr = new Date().toISOString().split('T')[0];
-      const currentMonthStr = new Date().toISOString().slice(0, 7);
-      let todaySales = 0;
-      let monthlySales = 0;
-      let revenue = 0;
-      const customerSales: Record<string, number> = {};
-      receipts.forEach(r => {
-        const amount = Number(r.total) || 0;
-        if (r.paymentStatus === 'paid') revenue += amount;
-        if (r.issueDate === todayStr) todaySales += amount;
-        if (r.issueDate && r.issueDate.startsWith(currentMonthStr)) monthlySales += amount;
-        if (r.customerName) customerSales[r.customerName] = (customerSales[r.customerName] || 0) + amount;
-      });
-      const topCustomers = Object.entries(customerSales)
-        .map(([name, total]) => ({ name, total }))
-        .sort((a, b) => b.total - a.total)
-        .slice(0, 5);
-      set({ dashboardStats: { todaySales, monthlySales, receiptCount: receipts.length, revenue, topCustomers } });
+      set({ dashboardStats: computeLocalStats(get().receipts) });
       return;
     }
     if (!user) return;
@@ -487,9 +702,102 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.ok) {
         const dashboardStats = await res.json();
         set({ dashboardStats });
+      } else {
+        set({ dashboardStats: computeLocalStats(get().receipts) });
       }
     } catch (e) {
-      console.error("Error fetching dashboard statistics", e);
+      // Offline: statistics computed from the locally cached receipts.
+      set({ dashboardStats: computeLocalStats(get().receipts) });
+    }
+  },
+
+  syncOutbox: async () => {
+    const { user, isGuest } = get();
+    if (!user || isGuest) return;
+
+    let ops = loadOutbox(user.uid);
+    set({ pendingSync: ops.length });
+
+    while (ops.length > 0) {
+      const op = ops[0];
+      try {
+        if (op.kind === "createReceipt") {
+          const res = await api("/api/receipts", {
+            method: "POST",
+            body: JSON.stringify({ userId: user.uid, ...op.payload }),
+          });
+          if (!res.ok) break;
+          const created = (await res.json()) as Receipt;
+          const serverId = created.receiptId;
+          const current = get().receipts;
+          const updated = current.some((r) => r.receiptId === op.localId)
+            ? current.map((r) => (r.receiptId === op.localId ? created : r))
+            : [created, ...current];
+          set({ receipts: updated });
+          writeJSON(cacheKey(user.uid, "receipts"), updated);
+          ops = ops.slice(1).map((o) => ({ ...o, targetId: o.targetId === op.localId ? serverId : o.targetId }));
+        } else if (op.kind === "createCustomer") {
+          const res = await api("/api/customers", {
+            method: "POST",
+            body: JSON.stringify({ userId: user.uid, ...op.payload }),
+          });
+          if (!res.ok) break;
+          const created = (await res.json()) as Customer;
+          const currentC = get().customers;
+          const updated = currentC.some((c) => c.customerId === op.localId)
+            ? currentC.map((c) => (c.customerId === op.localId ? created : c))
+            : [...currentC, created];
+          set({ customers: updated });
+          writeJSON(cacheKey(user.uid, "customers"), updated);
+          ops = ops.slice(1).map((o) => ({ ...o, targetId: o.targetId === op.localId ? created.customerId : o.targetId }));
+        } else if (op.kind === "createProduct") {
+          const res = await api("/api/products", {
+            method: "POST",
+            body: JSON.stringify({ userId: user.uid, ...op.payload }),
+          });
+          if (!res.ok) break;
+          const created = (await res.json()) as Product;
+          const currentP = get().products;
+          const updated = currentP.some((p) => p.productId === op.localId)
+            ? currentP.map((p) => (p.productId === op.localId ? created : p))
+            : [...currentP, created];
+          set({ products: updated });
+          writeJSON(cacheKey(user.uid, "products"), updated);
+          ops = ops.slice(1);
+        } else if (op.kind === "updateReceipt") {
+          const res = await api(`/api/receipts/${op.targetId}`, {
+            method: "PUT",
+            body: JSON.stringify({ userId: user.uid, ...op.payload }),
+          });
+          if (!res.ok) break;
+          ops = ops.slice(1);
+        } else if (op.kind === "deleteReceipt") {
+          const res = await api(`/api/receipts/${op.targetId}?userId=${user.uid}`, { method: "DELETE" });
+          if (!res.ok) break;
+          ops = ops.slice(1);
+        } else if (op.kind === "updateProfile") {
+          const res = await api("/api/business/profile", {
+            method: "POST",
+            body: JSON.stringify({ userId: user.uid, businessProfile: op.payload }),
+          });
+          if (!res.ok) break;
+          ops = ops.slice(1);
+        } else {
+          ops = ops.slice(1);
+        }
+        saveOutbox(user.uid, ops);
+        set({ pendingSync: ops.length });
+      } catch (e) {
+        // Still offline (or server unreachable): keep the queue for next time.
+        break;
+      }
+    }
+
+    set({ pendingSync: ops.length });
+    if (ops.length === 0) {
+      // Reconcile with the server so remapped entities match exactly.
+      await Promise.all([get().fetchReceipts(), get().fetchCustomers(), get().fetchProducts()]);
+      await get().fetchDashboardStats();
     }
   },
 
