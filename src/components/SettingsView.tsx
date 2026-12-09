@@ -114,10 +114,10 @@ export default function SettingsView({
             className={`${inputClass} mt-2`}
             style={{ background: "var(--canvas)", borderColor: line, color: ink }}
           >
+            <option value="₦">NGN (₦)</option>
             <option value="$">USD ($)</option>
             <option value="€">EUR (€)</option>
             <option value="£">GBP (£)</option>
-            <option value="₦">NGN (₦)</option>
             <option value="₹">INR (₹)</option>
             <option value="¥">JPY/CNY (¥)</option>
           </select>

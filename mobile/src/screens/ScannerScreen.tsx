@@ -33,7 +33,7 @@ export default function ScannerScreen({ visible, onClose, onScanned }: ScannerSc
   const processScan = (dataStr: string) => {
     if (busyRef.current) return;
     busyRef.current = true;
-    const result = handleParsedData(dataStr, store.activeReceipt, store.customers, store.products, store.businessProfile.currency || "$");
+    const result = handleParsedData(dataStr, store.activeReceipt, store.customers, store.products, store.businessProfile.currency || "₦");
     onScanned(result);
     setScanStatus({ success: true, message: result.message });
     setTimeout(() => {

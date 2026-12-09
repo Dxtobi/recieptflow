@@ -22,7 +22,7 @@ export default function HistoryScreen() {
   const [statusFilter, setStatusFilter] = useState("all");
 
   const isRegisteredUser = store.user !== null;
-  const currency = store.businessProfile.currency || "$";
+  const currency = store.businessProfile.currency || "₦";
 
   const filtered = store.receipts.filter((r) => {
     const matchesSearch =

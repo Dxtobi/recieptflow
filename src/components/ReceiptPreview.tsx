@@ -32,7 +32,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
 
   // Render different template styles
   const isThermal = templateStyle === "thermal";
-  const currencySymbol = businessProfile.currency || "$";
+  const currencySymbol = businessProfile.currency || "₦";
 
   // Dynamic QR Code link from a public QR generator for registered users
   // It encodes receipt metadata like Number, Date, Total, Status

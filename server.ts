@@ -139,7 +139,7 @@ app.post("/api/auth/register", async (req, res) => {
     businessProfile: {
       name: "", phone: "", email: email.toLowerCase(),
       address: "", website: "", bankDetails: "",
-      signature: "", currency: "$", logo: "", stamp: "",
+      signature: "", currency: "₦", logo: "", stamp: "",
     },
     createdAt: new Date().toISOString(),
   });
@@ -261,7 +261,7 @@ app.get("/api/auth/google/callback", async (req, res) => {
         businessProfile: {
           name: googleName, phone: "", email: googleEmail,
           address: "", website: "", bankDetails: "",
-          signature: "", currency: "$", logo: "", stamp: "",
+          signature: "", currency: "₦", logo: "", stamp: "",
         },
         createdAt: new Date().toISOString(),
       });

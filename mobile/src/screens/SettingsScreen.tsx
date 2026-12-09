@@ -113,10 +113,10 @@ export default function SettingsScreen() {
             value={profile.currency}
             onChange={(v) => field("currency", v)}
             options={[
+              { label: "NGN (₦)", value: "₦" },
               { label: "USD ($)", value: "$" },
               { label: "EUR (€)", value: "€" },
               { label: "GBP (£)", value: "£" },
-              { label: "NGN (₦)", value: "₦" },
               { label: "INR (₹)", value: "₹" },
               { label: "JPY/CNY (¥)", value: "¥" },
             ]}

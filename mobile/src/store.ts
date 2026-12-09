@@ -83,14 +83,8 @@ function isNetworkError(err: unknown): boolean {
 let syncInProgress = false;
 
 function getDefaultCurrency(): string {
-  // Use locale to pick a sensible default currency symbol
-  try {
-    const region = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").toUpperCase();
-    if (region.includes("LAGOS") || region.includes("AFRICA/LAGOS")) return "₦";
-    return "$";
-  } catch {
-    return "$";
-  }
+  // Naira is the default currency; users can change it in Settings.
+  return "₦";
 }
 
 export const defaultBusinessProfile: BusinessProfile = {

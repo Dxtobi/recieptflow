@@ -27,7 +27,7 @@ export default function HomeScreen() {
   const [guideVisible, setGuideVisible] = useState(false);
 
   const isRegisteredUser = store.user !== null;
-  const currency = store.businessProfile.currency || "$";
+  const currency = store.businessProfile.currency || "₦";
   const businessName = store.businessProfile.name || "My Business";
   const recent = store.receipts.slice(0, 3);
 

@@ -60,7 +60,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
   } = receipt;
 
   const isThermal = templateStyle === "thermal";
-  const currencySymbol = businessProfile.currency || "$";
+  const currencySymbol = businessProfile.currency || "₦";
   const qrData = `Receipt: ${receiptNumber} | Total: ${currencySymbol}${total} | Issued: ${issueDate} | Status: ${paymentStatus}`;
 
   const templates = {

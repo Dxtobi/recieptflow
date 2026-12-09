@@ -36,7 +36,7 @@ export default function CreateReceiptScreen() {
   const [showProducts, setShowProducts] = useState(false);
 
   const isRegisteredUser = store.user !== null;
-  const currency = store.businessProfile.currency || "$";
+  const currency = store.businessProfile.currency || "₦";
 
   useEffect(() => {
     if (isFocused) {

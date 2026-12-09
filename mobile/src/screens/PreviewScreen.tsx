@@ -19,7 +19,7 @@ export default function PreviewScreen({ receipt, onClose }: { receipt: Receipt; 
   const [busy, setBusy] = useState<string | null>(null);
 
   const isRegisteredUser = store.user !== null;
-  const currency = store.businessProfile.currency || "$";
+  const currency = store.businessProfile.currency || "₦";
   const businessProfile = store.businessProfile;
 
   const capture = async (): Promise<string | null> => {

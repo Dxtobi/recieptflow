@@ -15,7 +15,7 @@ export default function ProductsScreen() {
   const [loading, setLoading] = useState(false);
 
   const isRegisteredUser = store.user !== null;
-  const currency = store.businessProfile.currency || "$";
+  const currency = store.businessProfile.currency || "₦";
 
   const handleSubmit = async () => {
     if (!name.trim()) return;

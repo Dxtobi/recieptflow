@@ -540,7 +540,7 @@ function AppContent() {
   };
 
   const isRegisteredUser = store.user !== null;
-  const currencySymbol = store.businessProfile.currency || "$";
+  const currencySymbol = store.businessProfile.currency || "₦";
 
   const goTab = (tab: Tab) => {
     if (["dashboard", "customers", "products"].includes(tab) && !isRegisteredUser) {

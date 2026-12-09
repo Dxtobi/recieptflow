@@ -47,7 +47,7 @@ export default function DashboardScreen() {
   const [period, setPeriod] = useState<Period>("month");
 
   const receipts: Receipt[] = store.receipts;
-  const currency = store.businessProfile.currency || "$";
+  const currency = store.businessProfile.currency || "₦";
   const today = useMemo(() => startOfDay(new Date()), []);
 
   const { filtered, buckets, rangeLabel } = useMemo(() => {
