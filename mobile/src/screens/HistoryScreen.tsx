@@ -139,7 +139,7 @@ export default function HistoryScreen() {
                     <Text className="flex-1 text-sm font-bold text-zinc-900 dark:text-white" numberOfLines={1}>
                       {receipt.customerName || "Walk-in customer"}
                     </Text>
-                    <Badge text={receipt.paymentStatus} color={statusBadgeColor(receipt.paymentStatus)} />
+                    <Badge text={receipt.paymentStatus} color="zinc" />
                   </View>
                   <Text className="text-[11px] text-zinc-500 font-mono mt-0.5" numberOfLines={1}>
                     {receipt.receiptNumber}
@@ -171,8 +171,8 @@ export default function HistoryScreen() {
                   <ActionBtn label="Duplicate receipt" onPress={() => handleDuplicate(receipt)}>
                     <Copy size={17} color="#71717a" />
                   </ActionBtn>
-                  <ActionBtn label="Delete receipt" danger onPress={() => receipt.receiptId && handleDelete(receipt.receiptId)}>
-                    <Trash2 size={17} color="#f43f5e" />
+                  <ActionBtn label="Delete receipt" onPress={() => receipt.receiptId && handleDelete(receipt.receiptId)}>
+                    <Trash2 size={17} color="#71717a" />
                   </ActionBtn>
                 </View>
               </View>
@@ -184,33 +184,20 @@ export default function HistoryScreen() {
   );
 }
 
-function statusBadgeColor(status: string): "green" | "amber" | "red" | "zinc" {
-  if (status === "paid") return "green";
-  if (status === "pending") return "amber";
-  if (status === "overdue") return "red";
-  return "zinc";
-}
-
 function ActionBtn({
   children,
   onPress,
-  danger = false,
   label,
 }: {
   children: React.ReactNode;
   onPress: () => void;
-  danger?: boolean;
   label: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityLabel={label}
-      className={`w-10 h-10 items-center justify-center rounded-xl border ${
-        danger
-          ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/50"
-          : "bg-zinc-50 dark:bg-zinc-800/60 border-zinc-200 dark:border-zinc-800"
-      }`}
+      className="w-10 h-10 items-center justify-center rounded-xl border bg-zinc-50 dark:bg-zinc-800/60 border-zinc-200 dark:border-zinc-800"
     >
       {children}
     </Pressable>

@@ -46,12 +46,9 @@ export default function HistoryList({
     return matchesSearch && matchesStatus;
   });
 
-  const statusStyle = (status: string) =>
-    ({
-      paid: { background: "#ecfdf5", color: "#047857", borderColor: "#a7f3d0" },
-      pending: { background: "#fffbeb", color: "#b45309", borderColor: "#fde68a" },
-      overdue: { background: "#fff1f2", color: "#be123c", borderColor: "#fecdd3" },
-    }[status] || { background: "var(--canvas)", color: "var(--muted)", borderColor: "var(--line)" });
+  // Status is information, not decoration: one gray treatment for every state.
+  const statusStyle =
+    "bg-zinc-200 text-zinc-600 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700";
 
   const actionBtn =
     "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition active:scale-95";
@@ -166,8 +163,7 @@ export default function HistoryList({
                       {receipt.customerName || "Walk-in customer"}
                     </h4>
                     <span
-                      className="shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider"
-                      style={statusStyle(receipt.paymentStatus)}
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${statusStyle}`}
                     >
                       {receipt.paymentStatus}
                     </span>
@@ -230,7 +226,7 @@ export default function HistoryList({
                     aria-label={`Delete receipt for ${receipt.customerName}`}
                     title="Delete"
                     className={actionBtn}
-                    style={{ background: "#fff1f2", borderColor: "#fecdd3", color: "#e11d48" }}
+                    style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--muted)" }}
                   >
                     <Trash2 className="h-4.5 w-4.5" />
                   </button>
