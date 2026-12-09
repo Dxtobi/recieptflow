@@ -218,7 +218,7 @@ export default function Dashboard({ stats, receipts, currencySymbol, onSelectRec
           {/* Subscriptions detail card */}
           <div className="bg-zinc-50 dark:bg-zinc-800/40 p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-center space-y-2 mt-4">
             <Award className="w-5 h-5 mx-auto text-zinc-900 dark:text-zinc-100" />
-              <h4 className="text-xs font-extrabold uppercase text-zinc-950 dark:text-zinc-100">ReceiptFlow</h4>
+              <h4 className="text-xs font-extrabold uppercase text-zinc-950 dark:text-zinc-100">BillFlow</h4>
               <p className="text-[10px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Your data is stored locally and synced to the cloud when you save.
               </p>

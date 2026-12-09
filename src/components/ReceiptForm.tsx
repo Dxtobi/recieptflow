@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Receipt, ReceiptItem, Customer, Product, BusinessProfile } from "../types";
 import { generateReceiptNumber } from "../utils";
-import { Plus, Trash2, Save, Eye, RefreshCw, Sparkles, Camera, X, QrCode } from "lucide-react";
+import { Plus, Trash2, Save, Eye, RefreshCw, Sparkles, Camera, X, QrCode, ChevronDown } from "lucide-react";
+import Divider from "./Divider";
 import { Html5Qrcode } from "html5-qrcode";
 import ReceiptPreview from "./ReceiptPreview";
 
@@ -34,6 +35,9 @@ export default function ReceiptForm({
   const [scanError, setScanError] = useState<string | null>(null);
   const [showContactDetails, setShowContactDetails] = useState(!!(initialReceipt.customerPhone || initialReceipt.customerEmail || initialReceipt.customerAddress));
   const [showNotes, setShowNotes] = useState(!!initialReceipt.notes);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdjustments, setShowAdjustments] = useState(false);
+  const [showProducts, setShowProducts] = useState(false);
 
   const handleParsedData = (dataStr: string) => {
     try {
@@ -359,91 +363,76 @@ export default function ReceiptForm({
   return (
     <>
       <form onSubmit={handleSubmit} className="space-y-6 bg-white dark:bg-zinc-900/50 p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+        <div className="flex items-center justify-between gap-3 pb-4">
           <div>
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-white">New Receipt</h2>
-            <p className="text-xs text-zinc-500">Fill in the basics, we handle the math</p>
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white">Itemized receipt</h2>
+            <p className="text-[11px] text-zinc-500">Customer, items, total. Everything else is optional.</p>
           </div>
-          
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Template Style Switcher */}
-            <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg">
-              {(["classic", "modern", "minimal", "thermal"] as const).map((style) => (
-                <button
-                  key={style}
-                  type="button"
-                  onClick={() => handleFieldChange("templateStyle", style)}
-                  className={`px-2 py-0.5 text-[10px] font-bold rounded-md capitalize transition ${
-                    receipt.templateStyle === style
-                      ? "bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 shadow-xs"
-                      : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-                  }`}
-                >
-                  {style}
-                </button>
-              ))}
-            </div>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className="flex shrink-0 items-center gap-1 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 text-[11px] font-bold text-zinc-600 dark:text-zinc-300"
+          >
+            More options
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAdvanced ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+        <Divider />
 
-            {/* Camera QR scan activator */}
+        {showAdvanced && (
+          <div className="space-y-3 rounded-2xl bg-zinc-50/70 dark:bg-zinc-900/40 p-4 border border-zinc-200 dark:border-zinc-800">
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Receipt number</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={receipt.receiptNumber}
+                    onChange={(e) => handleFieldChange("receiptNumber", e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none text-zinc-900 dark:text-zinc-100"
+                  />
+                  <button type="button" onClick={regenerateNumber} className="absolute right-2 top-2 p-1 text-zinc-400" title="Regenerate receipt number">
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Issue date</label>
+                <input type="date" value={receipt.issueDate} onChange={(e) => handleFieldChange("issueDate", e.target.value)} className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none text-zinc-900 dark:text-zinc-100" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Due date (optional)</label>
+                <input type="date" value={receipt.dueDate || ""} onChange={(e) => handleFieldChange("dueDate", e.target.value)} className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none text-zinc-900 dark:text-zinc-100" />
+              </div>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Receipt style</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(["classic", "modern", "minimal", "thermal"] as const).map((style) => (
+                  <button
+                    key={style}
+                    type="button"
+                    onClick={() => handleFieldChange("templateStyle", style)}
+                    className={`px-3 py-1.5 text-[11px] font-bold rounded-lg capitalize ${receipt.templateStyle === style ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-500"}`}
+                  >
+                    {style}
+                  </button>
+                ))}
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => { setIsScanning(true); setScanStatus(null); setScanError(null); }}
-              className="flex items-center gap-1 px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 dark:text-indigo-400 text-[10px] font-bold rounded-lg transition border border-indigo-200/40 dark:border-indigo-900/30"
-              title="Scan customer or product QR codes"
+              className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-400"
             >
-              <Camera className="w-3 h-3" />
-              <span className="hidden sm:inline">Scan</span>
+              <Camera className="w-3.5 h-3.5" /> Scan a customer or product QR code
             </button>
           </div>
-        </div>
-
-      {/* Meta Fields */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Receipt Number</label>
-          <div className="relative">
-            <input
-              type="text"
-              required
-              value={receipt.receiptNumber}
-              onChange={(e) => handleFieldChange("receiptNumber", e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-            />
-            <button
-              type="button"
-              onClick={regenerateNumber}
-              className="absolute right-2 top-2 p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition"
-              title="Regenerate Receipt Number"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Issue Date</label>
-          <input
-            type="date"
-            required
-            value={receipt.issueDate}
-            onChange={(e) => handleFieldChange("issueDate", e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">Due Date <span className="text-zinc-400 font-normal">(Optional)</span></label>
-          <input
-            type="date"
-            value={receipt.dueDate || ""}
-            onChange={(e) => handleFieldChange("dueDate", e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-          />
-        </div>
-      </div>
+        )}
 
       {/* Customer Info Section */}
-      <div className="space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+      <Divider className="mb-4" />
+      <div className="space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h3 className="text-xs uppercase font-extrabold tracking-wider text-zinc-400">Customer</h3>
           
@@ -484,7 +473,7 @@ export default function ReceiptForm({
         </div>
 
         {showContactDetails && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pl-1">
+          <div className="grid grid-cols-1 gap-3 pl-1">
             <input
               type="text"
               placeholder="Phone"
@@ -511,23 +500,32 @@ export default function ReceiptForm({
       </div>
 
       {/* Items Section */}
-      <div className="space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs uppercase font-extrabold tracking-wider text-zinc-400">Items Table</h3>
-          <p className="text-[10px] text-zinc-400 italic">Add at least one item line to generate total</p>
+      <Divider className="mb-4" />
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h3 className="text-xs uppercase font-extrabold tracking-wider text-zinc-400">Items</h3>
+          {products.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowProducts(!showProducts)}
+              className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400"
+            >
+              {showProducts ? "Hide saved products" : "Use a saved product"}
+            </button>
+          )}
         </div>
 
         <div className="space-y-3">
           {receipt.items.map((item, idx) => (
-            <div key={idx} className="flex flex-col md:flex-row items-start md:items-end gap-2 sm:gap-3 p-2 sm:p-3 bg-zinc-50/50 dark:bg-zinc-900/40 rounded-xl border border-zinc-200 dark:border-zinc-800">
+            <div key={idx} className="flex flex-col gap-2 p-3 bg-zinc-50/50 dark:bg-zinc-900/40 rounded-xl border border-zinc-200 dark:border-zinc-800">
               
-              {/* Product Select (for everyone) */}
-              {products.length > 0 && (
-                <div className="w-full md:w-44">
-                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Product Quickfill</label>
+              {/* Product Select, collapsed by default */}
+              {products.length > 0 && showProducts && (
+                <div className="w-full">
+                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Saved product</label>
                   <select
                     onChange={(e) => handleProductSelect(idx, e.target.value)}
-                    className="w-full text-xs px-2 py-1.5 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-800 dark:text-zinc-200"
+                    className="w-full text-xs px-2 py-1.5 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none text-zinc-800 dark:text-zinc-200"
                   >
                     <option value="">-- Choose --</option>
                     {products.map(p => (
@@ -549,47 +547,45 @@ export default function ReceiptForm({
                 />
               </div>
 
-              <div className="w-full md:w-20">
-                <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-0.5">Qty</label>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  value={item.quantity}
-                  onChange={(e) => handleItemChange(idx, "quantity", Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-                />
+              <div className="grid grid-cols-2 gap-2 w-full">
+                <div className="w-full">
+                  <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-0.5">Qty</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={item.quantity}
+                    onChange={(e) => handleItemChange(idx, "quantity", Number(e.target.value))}
+                    className="w-full px-3 py-1.5 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none text-zinc-900 dark:text-zinc-100"
+                  />
+                </div>
+
+                <div className="w-full">
+                  <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-0.5">Price ({currencySymbol})</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={item.price}
+                    onChange={(e) => handleItemChange(idx, "price", Number(e.target.value))}
+                    className="w-full px-3 py-1.5 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none text-zinc-900 dark:text-zinc-100"
+                  />
+                </div>
               </div>
 
-              <div className="w-full md:w-28">
-                <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-0.5">Price ({currencySymbol})</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  value={item.price}
-                  onChange={(e) => handleItemChange(idx, "price", Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-                />
-              </div>
-
-              <div className="w-full md:w-28 text-right self-center md:pb-2">
-                <p className="text-[10px] uppercase font-bold text-zinc-400">Total</p>
+              <div className="flex items-center justify-between w-full gap-2">
                 <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
                   {currencySymbol}{(item.quantity * item.price || 0).toFixed(2)}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => removeItemRow(idx)}
+                  disabled={receipt.items.length <= 1}
+                  className="p-1.5 text-zinc-400 hover:text-red-500 disabled:opacity-30 transition"
+                  title="Remove item"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => removeItemRow(idx)}
-                disabled={receipt.items.length <= 1}
-                className="p-1.5 text-zinc-400 hover:text-red-500 disabled:opacity-30 self-center transition"
-                title="Remove Item Row"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
             </div>
           ))}
 
@@ -604,7 +600,8 @@ export default function ReceiptForm({
       </div>
 
       {/* Payment & Settings Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+      <Divider className="mb-4" />
+      <div className="grid grid-cols-1 gap-4">
         <div className="space-y-4">
           <h3 className="text-xs uppercase font-extrabold tracking-wider text-zinc-400">Payment</h3>
 
@@ -668,45 +665,32 @@ export default function ReceiptForm({
               <span className="font-bold text-zinc-800 dark:text-zinc-200">{currencySymbol}{receipt.subtotal.toFixed(2)}</span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Discount ({currencySymbol})</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={receipt.discount}
-                  onChange={(e) => handleFieldChange("discount", Number(e.target.value))}
-                  className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-400 font-semibold text-zinc-900 dark:text-zinc-100"
-                />
+            <button
+              type="button"
+              onClick={() => setShowAdjustments(!showAdjustments)}
+              className="flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400"
+            >
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAdjustments ? "rotate-180" : ""}`} />
+              Discount, tax or shipping {showAdjustments ? "−" : "+"}
+            </button>
+            {showAdjustments && (
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Discount ({currencySymbol})</label>
+                  <input type="number" min="0" step="0.01" value={receipt.discount} onChange={(e) => handleFieldChange("discount", Number(e.target.value))} className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none font-semibold text-zinc-900 dark:text-zinc-100" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Tax Rate (%)</label>
+                  <input type="number" min="0" step="0.1" value={receipt.tax} onChange={(e) => handleFieldChange("tax", Number(e.target.value))} className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none font-semibold text-zinc-900 dark:text-zinc-100" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Shipping ({currencySymbol})</label>
+                  <input type="number" min="0" step="0.01" value={receipt.shipping} onChange={(e) => handleFieldChange("shipping", Number(e.target.value))} className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none font-semibold text-zinc-900 dark:text-zinc-100" />
+                </div>
               </div>
+            )}
 
-              <div>
-                <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Tax Rate (%)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={receipt.tax}
-                  onChange={(e) => handleFieldChange("tax", Number(e.target.value))}
-                  className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-400 font-semibold text-zinc-900 dark:text-zinc-100"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Shipping ({currencySymbol})</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={receipt.shipping}
-                  onChange={(e) => handleFieldChange("shipping", Number(e.target.value))}
-                  className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-400 font-semibold text-zinc-900 dark:text-zinc-100"
-                />
-              </div>
-            </div>
-
-            <div className="border-t border-zinc-200 dark:border-zinc-800 my-2 pt-2"></div>
+            <Divider className="my-2" />
 
             <div className="flex items-center justify-between text-base">
               <span className="text-zinc-700 dark:text-zinc-300 font-bold">Grand Total</span>
@@ -718,21 +702,24 @@ export default function ReceiptForm({
         </div>
       </div>
 
-      {/* Footer Controls */}
-      <div className="flex items-center justify-end gap-3 border-t border-zinc-200 dark:border-zinc-800 pt-4 mt-2 flex-wrap">
+      {/* Sticky footer: total and actions always in thumb reach */}
+      <div className="sticky bottom-0 -mx-4 sm:-mx-6 mt-2 flex items-center gap-2 bg-white/95 dark:bg-zinc-900/95 px-4 sm:px-6 py-3 backdrop-blur">
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Total</p>
+          <p className="font-mono text-lg font-extrabold text-zinc-900 dark:text-white">{currencySymbol}{receipt.total.toFixed(2)}</p>
+        </div>
         <button
           type="button"
           onClick={() => onPreview(receipt)}
-          className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-zinc-700 hover:text-zinc-900 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 rounded-xl transition"
+          className="flex h-11 items-center gap-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 text-[12px] font-bold text-zinc-700 dark:text-zinc-200"
         >
-          <Eye className="w-3.5 h-3.5" /> Full Screen Preview
+          <Eye className="w-4 h-4" /> Preview
         </button>
-
         <button
           type="submit"
-          className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 shadow-sm rounded-xl transition"
+          className="flex h-11 items-center gap-1.5 rounded-xl bg-zinc-900 px-4 text-[12px] font-bold text-white dark:bg-zinc-100 dark:text-zinc-950"
         >
-          <Save className="w-3.5 h-3.5" /> {isRegisteredUser ? "Save to Cloud" : "Issue Receipt"}
+          <Save className="w-4 h-4" /> {isRegisteredUser ? "Save" : "Save receipt"}
         </button>
       </div>
     </form>

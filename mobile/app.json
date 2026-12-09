@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "BillFlow",
+    "slug": "receiptflow",
+    "version": "1.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "receiptflow",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.receiptflow.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "BillFlow uses the camera to scan customer and product QR codes for quick receipt creation.",
+        "NSPhotoLibraryUsageDescription": "BillFlow uses your photo library to set a business logo."
+      }
+    },
+    "android": {
+      "package": "com.receiptflow.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#09090b",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "CAMERA"
+      ]
+    },
+    "plugins": [
+      "expo-camera",
+      "expo-image-picker",
+      "expo-sharing",
+      "expo-web-browser",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#09090b"
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

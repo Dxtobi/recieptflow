@@ -7,21 +7,17 @@
     "dev": "tsx server.ts",
     "build": "vite build",
     "build:server": "bash scripts/build-server.sh",
-    "build:mobile": "vite build && npx cap sync",
-    "build:apk": "bash scripts/build-apk.sh",
     "start": "vite build && NODE_ENV=production tsx server.ts",
-    "cap:add:android": "npx cap add android",
-    "cap:add:ios": "npx cap add ios",
-    "cap:sync": "npx cap sync",
-    "cap:open:android": "npx cap open android",
-    "cap:open:ios": "npx cap open ios",
+    "mobile:install": "npm install --prefix mobile",
+    "mobile:start": "npm start --prefix mobile",
+    "mobile:android": "npm run android --prefix mobile",
+    "mobile:ios": "npm run ios --prefix mobile",
+    "mobile:build:apk": "cd mobile && npx expo run:android --variant release",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "lint:mobile": "npm run typecheck --prefix mobile"
   },
   "dependencies": {
-    "@capacitor/android": "^7.2.0",
-    "@capacitor/core": "^7.2.0",
-    "@capacitor/ios": "^7.2.0",
     "@google/genai": "^2.4.0",
     "@jridgewell/trace-mapping": "^0.3.31",
     "@tailwindcss/vite": "^4.3.3",
@@ -40,7 +36,6 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.2.0",
     "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.14.0",

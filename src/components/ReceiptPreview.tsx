@@ -40,10 +40,11 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(qrData)}`;
 
   // Payment Status classes
+  // The receipt is paper: these badges never follow the app's dark theme.
   const statusColors = {
-    paid: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50",
-    pending: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/50",
-    overdue: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-900/50"
+    paid: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    pending: "bg-amber-50 text-amber-700 border-amber-200",
+    overdue: "bg-rose-50 text-rose-700 border-rose-200"
   };
 
   if (isThermal) {
@@ -68,7 +69,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
           {businessProfile.logo && (
             <img src={businessProfile.logo} alt="Logo" className="h-10 mx-auto mb-1 object-contain" />
           )}
-          <h2 className="text-sm font-bold uppercase tracking-wider">{businessProfile.name || "RECEIPTFLOW GUEST"}</h2>
+          <h2 className="text-sm font-bold uppercase tracking-wider">{businessProfile.name || "BILLFLOW GUEST"}</h2>
           {businessProfile.phone && <p>{businessProfile.phone}</p>}
           {businessProfile.email && <p className="text-[10px]">{businessProfile.email}</p>}
           {businessProfile.website && <p className="text-[10px]">{businessProfile.website}</p>}
@@ -200,7 +201,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
 
         <div className="text-center text-[9px] mt-6 pt-2 border-t border-dashed border-gray-400">
           <p>Thank you for your business!</p>
-          <p className="text-[7px] text-gray-300 mt-1 tracking-widest uppercase font-light">ReceiptFlow</p>
+          <p className="text-[7px] text-gray-300 mt-1 tracking-widest uppercase font-light">BillFlow</p>
         </div>
       </div>
     );
@@ -237,7 +238,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
   const style = templates[templateStyle as keyof typeof templates] || templates.classic;
 
   return (
-    <div id="printable-receipt" className={`${style.card} ${style.fontBody} w-full min-h-0 overflow-visible flex flex-col select-none relative`}>
+    <div id="printable-receipt" className={`${style.card} ${style.fontBody} w-full min-h-0 overflow-visible flex flex-col select-none relative`} style={{ backgroundColor: "#ffffff", color: "#1e293b" }}>
       {businessProfile.logo && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
           <img
@@ -256,7 +257,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
               <img src={businessProfile.logo} alt="Logo" className="h-12 mb-2 object-contain" />
             )}
             <h1 className={`${style.fontHeading} text-2xl uppercase font-bold text-slate-900`}>
-              {businessProfile.name || "RECEIPTFLOW GUEST"}
+              {businessProfile.name || "BILLFLOW GUEST"}
             </h1>
             <div className="text-xs text-gray-500 mt-2 space-y-1">
               {businessProfile.phone && <p>Tel: {businessProfile.phone}</p>}
@@ -421,7 +422,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
         
         <div className="text-center text-[10px] text-gray-400 border-t border-slate-100 pt-4 mt-6">
           <p>Thank you for your business!</p>
-          <p className="text-[7px] text-gray-200 mt-1 tracking-[0.2em] uppercase font-light">ReceiptFlow</p>
+          <p className="text-[7px] text-gray-200 mt-1 tracking-[0.2em] uppercase font-light">BillFlow</p>
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { BusinessProfile } from "../types";
-import { Save, User, FileText, Check, Moon, Sun, ShieldAlert, Sparkles } from "lucide-react";
+import { Check, ChevronDown, FileText, Save, ShieldAlert, Sparkles } from "lucide-react";
 import { useTheme } from "./ThemeContext";
+import Divider from "./Divider";
 
 interface SettingsViewProps {
   initialProfile: BusinessProfile;
@@ -10,19 +11,22 @@ interface SettingsViewProps {
   onPromptAuth: () => void;
 }
 
+const inputClass =
+  "tap-target w-full rounded-xl border px-4 text-[15px] outline-none";
+
 export default function SettingsView({
   initialProfile,
   onSaveProfile,
   isRegisteredUser,
-  onPromptAuth
+  onPromptAuth,
 }: SettingsViewProps) {
   const [profile, setProfile] = useState<BusinessProfile>(initialProfile);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
-  const handleFieldChange = (field: keyof BusinessProfile, value: string) => {
-    setProfile((prev) => ({ ...prev, [field]: value }));
-  };
+  const field = (key: keyof BusinessProfile, value: string) =>
+    setProfile((prev) => ({ ...prev, [key]: value }));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,277 +35,215 @@ export default function SettingsView({
     setTimeout(() => setSaveSuccess(false), 3000);
   };
 
+  const surface = "var(--surface)";
+  const line = "var(--line)";
+  const ink = "var(--ink)";
+  const muted = "var(--muted)";
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      
-      {/* Left Settings Navigation / Sidebar panel */}
-      <div className="lg:col-span-4 space-y-4">
-        
-        {/* Profile Card Summary */}
-        <div className="bg-white dark:bg-zinc-900/50 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm text-center space-y-3">
+    <form onSubmit={handleSubmit} className="space-y-4 pb-4">
+      <div>
+        <h2 className="text-[25px] font-extrabold leading-tight tracking-[-0.04em]" style={{ color: ink }}>
+          Business settings
+        </h2>
+        <p className="mt-1 text-[13px]" style={{ color: muted }}>
+          Only a name is required. The rest is optional.
+        </p>
+      </div>
+
+      <section className="space-y-4 rounded-2xl border p-5" style={{ background: surface, borderColor: line }}>
+        <div className="flex items-center gap-3">
           {profile.logo ? (
-            <div className="w-16 h-16 mx-auto rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700">
-              <img src={profile.logo} alt="Logo" className="w-full h-full object-contain" />
+            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border" style={{ borderColor: line }}>
+              <img src={profile.logo} alt="Business logo" className="h-full w-full object-contain" />
+              <button
+                type="button"
+                aria-label="Remove logo"
+                onClick={() => field("logo", "")}
+                className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-rose-500 text-[13px] font-bold text-white"
+              >
+                ×
+              </button>
             </div>
           ) : (
-            <div className="w-16 h-16 bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-full flex items-center justify-center mx-auto border border-zinc-200 dark:border-zinc-700">
-              <User className="w-8 h-8" />
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
+              <FileText className="h-7 w-7" />
             </div>
           )}
-          <div>
-            <h3 className="font-bold text-zinc-900 dark:text-white truncate">
-              {profile.name || "My Business Profile"}
-            </h3>
-            <p className="text-xs text-zinc-500 truncate">{profile.email || "No business email"}</p>
-          </div>
-
-          <div className="pt-2">
-            <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-              isRegisteredUser 
-                ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950" 
-                : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-400"
-            }`}>
-              {isRegisteredUser ? "REGISTERED" : "GUEST"}
-            </span>
+          <div className="min-w-0 flex-1">
+            <label className="text-[12px] font-bold" style={{ color: muted }}>Logo (optional)</label>
+            <label className="tap-target mt-1 flex cursor-pointer items-center justify-center rounded-xl border px-3 text-[12px] font-bold" style={{ borderColor: line, background: "var(--canvas)", color: ink }}>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = (ev) => field("logo", ev.target?.result as string);
+                  reader.readAsDataURL(file);
+                }}
+              />
+              {profile.logo ? "Change logo" : "Upload logo"}
+            </label>
           </div>
         </div>
 
-        {/* Global Settings Block */}
-        <div className="bg-white dark:bg-zinc-900/50 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400">App Preferences</h4>
-          
-          {/* Light / Dark Mode Toggle */}
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Dark Mode</p>
-              <p className="text-[10px] text-zinc-500">Toggle dark visual mode</p>
+        <div>
+          <label htmlFor="biz-name" className="text-[12px] font-bold" style={{ color: muted }}>Business name</label>
+          <input
+            id="biz-name"
+            required
+            type="text"
+            placeholder="e.g. Ada's Store"
+            value={profile.name}
+            onChange={(e) => field("name", e.target.value)}
+            className={`${inputClass} mt-2`}
+            style={{ background: "var(--canvas)", borderColor: line, color: ink }}
+          />
+          <p className="mt-1.5 text-[11px]" style={{ color: muted }}>Printed at the top of every receipt.</p>
+        </div>
+
+        <div>
+          <label htmlFor="biz-currency" className="text-[12px] font-bold" style={{ color: muted }}>Currency</label>
+          <select
+            id="biz-currency"
+            value={profile.currency}
+            onChange={(e) => field("currency", e.target.value)}
+            className={`${inputClass} mt-2`}
+            style={{ background: "var(--canvas)", borderColor: line, color: ink }}
+          >
+            <option value="$">USD ($)</option>
+            <option value="€">EUR (€)</option>
+            <option value="£">GBP (£)</option>
+            <option value="₦">NGN (₦)</option>
+            <option value="₹">INR (₹)</option>
+            <option value="¥">JPY/CNY (¥)</option>
+          </select>
+        </div>
+      </section>
+
+      <section className="space-y-4 rounded-2xl border p-5" style={{ background: surface, borderColor: line }}>
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4" style={{ color: "var(--accent)" }} />
+          <h3 className="text-[14px] font-extrabold" style={{ color: ink }}>Contact details</h3>
+          <span className="text-[11px]" style={{ color: muted }}>optional</span>
+        </div>
+        {[
+          { key: "email" as const, label: "Email", placeholder: "you@business.com", type: "email" },
+          { key: "phone" as const, label: "Phone", placeholder: "+1 (555) 000-0000", type: "tel" },
+          { key: "address" as const, label: "Address", placeholder: "Street, city", type: "text" },
+          { key: "website" as const, label: "Website", placeholder: "www.mybrand.com", type: "text" },
+        ].map((item) => (
+          <div key={item.key}>
+            <label htmlFor={`biz-${item.key}`} className="text-[12px] font-bold" style={{ color: muted }}>{item.label}</label>
+            <input
+              id={`biz-${item.key}`}
+              type={item.type}
+              placeholder={item.placeholder}
+              value={profile[item.key]}
+              onChange={(e) => field(item.key, e.target.value)}
+              className={`${inputClass} mt-2`}
+              style={{ background: "var(--canvas)", borderColor: line, color: ink }}
+            />
+          </div>
+        ))}
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border" style={{ background: surface, borderColor: line }}>
+        <button
+          type="button"
+          onClick={() => setShowMore((v) => !v)}
+          className="tap-target flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+        >
+          <span>
+            <span className="block text-[14px] font-extrabold" style={{ color: ink }}>More receipt details</span>
+            <span className="text-[11px]" style={{ color: muted }}>Bank info, signature and stamp</span>
+          </span>
+          <ChevronDown className="h-5 w-5 transition-transform" style={{ color: muted, transform: showMore ? "rotate(180deg)" : "none" }} />
+        </button>
+        {showMore && (
+          <div className="space-y-4 px-5 pt-1 pb-5">
+            <Divider className="mb-4" />
+            <div>
+              <label htmlFor="biz-bank" className="text-[12px] font-bold" style={{ color: muted }}>Bank details</label>
+              <textarea
+                id="biz-bank"
+                rows={3}
+                placeholder="Bank, account number, routing"
+                value={profile.bankDetails}
+                onChange={(e) => field("bankDetails", e.target.value)}
+                className="mt-2 w-full rounded-xl border px-4 py-3 text-[15px] outline-none"
+                style={{ background: "var(--canvas)", borderColor: line, color: ink }}
+              />
             </div>
-
-            <button
-              onClick={toggleTheme}
-              className="p-2 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-xl transition text-zinc-900 dark:text-zinc-100"
-            >
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
+            <div>
+              <label htmlFor="biz-signature" className="text-[12px] font-bold" style={{ color: muted }}>Signature name</label>
+              <input
+                id="biz-signature"
+                type="text"
+                placeholder="e.g. Alex River"
+                value={profile.signature}
+                onChange={(e) => field("signature", e.target.value)}
+                className={`${inputClass} mt-2 font-serif italic`}
+                style={{ background: "var(--canvas)", borderColor: line, color: ink }}
+              />
+            </div>
+            <div>
+              <label htmlFor="biz-stamp" className="text-[12px] font-bold" style={{ color: muted }}>Stamp</label>
+              <select
+                id="biz-stamp"
+                value={profile.stamp ? "active" : ""}
+                onChange={(e) => field("stamp", e.target.value ? "active" : "")}
+                className={`${inputClass} mt-2`}
+                style={{ background: "var(--canvas)", borderColor: line, color: ink }}
+              >
+                <option value="">No stamp</option>
+                <option value="active">Official APPROVED stamp</option>
+              </select>
+            </div>
           </div>
+        )}
+      </section>
 
-          {/* Quick instructions / features list */}
-          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 text-xs text-zinc-500 space-y-1">
-            <p className="font-semibold text-zinc-700 dark:text-zinc-300">App Info</p>
-            <p>• Prefix: RF-</p>
-            <p>• Export: PDF/PNG supported</p>
+      <section className="space-y-3 rounded-2xl border p-5" style={{ background: surface, borderColor: line }}>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[13px] font-bold" style={{ color: ink }}>Dark mode</p>
+            <p className="text-[11px]" style={{ color: muted }}>Easier on the eyes at night</p>
           </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="tap-target min-w-0 rounded-xl border px-4 text-[12px] font-bold"
+            style={{ background: "var(--canvas)", borderColor: line, color: ink }}
+          >
+            {theme === "dark" ? "Light" : "Dark"}
+          </button>
         </div>
-
-        {/* Upgrade Banner for Guest */}
         {!isRegisteredUser && (
-          <div className="bg-zinc-50 dark:bg-zinc-900/40 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-3 text-center">
-            <ShieldAlert className="w-8 h-8 text-zinc-500 mx-auto" />
-            <h4 className="text-xs font-extrabold uppercase text-zinc-900 dark:text-zinc-200">Sync with the Cloud</h4>
-            <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-              Your guest profile and directory data are currently offline. Register a free account to sync, backup, and log in from any computer or mobile device.
+          <div className="rounded-xl border p-4" style={{ background: "var(--accent-soft)", borderColor: "var(--accent-line)" }}>
+            <ShieldAlert className="h-5 w-5" style={{ color: "var(--accent)" }} />
+            <p className="mt-2 text-[13px] font-bold" style={{ color: ink }}>Keep your receipts safe</p>
+            <p className="mt-1 text-[12px] leading-relaxed" style={{ color: muted }}>
+              Guest data stays on this device. Create a free account to back it up.
             </p>
-            <button
-              onClick={onPromptAuth}
-              className="w-full text-xs font-bold py-2 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 rounded-xl transition shadow-sm"
-            >
-              Create Free Account
+            <button type="button" onClick={onPromptAuth} className="tap-target mt-3 w-full rounded-xl py-2.5 text-[13px] font-bold" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
+              Create free account
             </button>
           </div>
         )}
+      </section>
 
+      <div className="sticky bottom-0 -mx-4 flex items-center gap-3 px-4 py-3" style={{ background: surface }}>
+        <span className="flex-1 text-[12px] font-semibold" style={{ color: saveSuccess ? "#0d9488" : muted }}>
+          {saveSuccess ? <span className="flex items-center gap-1"><Check className="h-4 w-4" /> Saved</span> : "Tap save when you're done"}
+        </span>
+        <button type="submit" className="tap-target flex items-center gap-2 rounded-xl px-5 py-3 text-[13px] font-bold" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
+          <Save className="h-4 w-4" /> Save changes
+        </button>
       </div>
-
-      {/* Right Business Profile Edit Form */}
-      <div className="lg:col-span-8">
-        <form onSubmit={handleSubmit} className="bg-white dark:bg-zinc-900/50 p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
-          <div>
-            <h3 className="font-bold text-zinc-900 dark:text-white">Business Settings</h3>
-            <p className="text-xs text-zinc-500">Configure your business header branding details on receipts</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            
-            {/* Business Name */}
-            <div>
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Business / Brand Name *</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. My Business"
-                value={profile.name}
-                onChange={(e) => handleFieldChange("name", e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-
-            {/* Business Logo */}
-            <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Business Logo</label>
-              <div className="flex items-center gap-4">
-                {profile.logo ? (
-                  <div className="relative w-16 h-16 rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden shrink-0">
-                    <img src={profile.logo} alt="Logo" className="w-full h-full object-contain" />
-                    <button
-                      type="button"
-                      onClick={() => handleFieldChange("logo", "")}
-                      className="absolute -top-1 -right-1 w-5 h-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[10px]"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ) : (
-                  <div className="w-16 h-16 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 flex items-center justify-center text-zinc-400 shrink-0">
-                    <FileText className="w-6 h-6" />
-                  </div>
-                )}
-                <label className="flex-1 cursor-pointer">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = (ev) => {
-                        const dataUrl = ev.target?.result as string;
-                        handleFieldChange("logo", dataUrl);
-                      };
-                      reader.readAsDataURL(file);
-                    }}
-                  />
-                  <div className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-700 transition text-center">
-                    {profile.logo ? "Replace Image" : "Upload Logo"}
-                  </div>
-                  <p className="text-[9px] text-zinc-400 mt-1">PNG or JPG • Stored locally in your browser</p>
-                </label>
-              </div>
-            </div>
-
-            {/* Currency Symbol */}
-            <div>
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Default Currency Symbol</label>
-              <select
-                value={profile.currency}
-                onChange={(e) => handleFieldChange("currency", e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-              >
-                <option value="$">USD ($)</option>
-                <option value="€">EUR (€)</option>
-                <option value="£">GBP (£)</option>
-                <option value="₦">NGN (₦)</option>
-                <option value="₹">INR (₹)</option>
-                <option value="¥">JPY/CNY (¥)</option>
-              </select>
-            </div>
-
-            {/* Email */}
-            <div>
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Billing Email</label>
-              <input
-                type="email"
-                placeholder="billing@domain.com"
-                value={profile.email}
-                onChange={(e) => handleFieldChange("email", e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-
-            {/* Phone */}
-            <div>
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Contact Phone</label>
-              <input
-                type="text"
-                placeholder="+1 (555) 000-0000"
-                value={profile.phone}
-                onChange={(e) => handleFieldChange("phone", e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-
-            {/* Address */}
-            <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Physical Address</label>
-              <input
-                type="text"
-                placeholder="100 Enterprise Way, Suite 400, San Francisco, CA"
-                value={profile.address}
-                onChange={(e) => handleFieldChange("address", e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-
-            {/* Website */}
-            <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Website URL</label>
-              <input
-                type="text"
-                placeholder="www.mybrand.com"
-                value={profile.website}
-                onChange={(e) => handleFieldChange("website", e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-
-            {/* Bank Details */}
-            <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Bank Payment Details <span className="text-[10px] text-zinc-400 font-normal">(Printed on receipts)</span></label>
-              <textarea
-                placeholder="e.g. Bank of America, Acct: ****1234, Routing: ****5678"
-                value={profile.bankDetails}
-                onChange={(e) => handleFieldChange("bankDetails", e.target.value)}
-                rows={3}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-
-            {/* Handwritten Signature and Stamp */}
-            <div>
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Signature Line <span className="text-[10px] text-zinc-400 font-normal">(E-Sign font)</span></label>
-              <input
-                type="text"
-                placeholder="e.g. Alex Rivera"
-                value={profile.signature}
-                onChange={(e) => handleFieldChange("signature", e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100 font-serif italic"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-1">Stamp Mark Indicator</label>
-              <select
-                value={profile.stamp ? "active" : ""}
-                onChange={(e) => handleFieldChange("stamp", e.target.value ? "active" : "")}
-                className="w-full px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
-              >
-                <option value="">No stamp</option>
-                <option value="active">Official APPROVED Stamp</option>
-              </select>
-            </div>
-
-          </div>
-
-          <div className="flex items-center justify-between border-t border-zinc-200 dark:border-zinc-800 pt-4 mt-2 gap-3 flex-wrap">
-            <div>
-              {saveSuccess && (
-                <p className="text-xs font-semibold text-emerald-600 flex items-center gap-1">
-                  <Check className="w-4 h-4" /> Business Profile saved successfully!
-                </p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 rounded-xl shadow-sm transition"
-            >
-              <Save className="w-3.5 h-3.5" /> Save Changes
-            </button>
-          </div>
-
-        </form>
-      </div>
-
-    </div>
+    </form>
   );
 }

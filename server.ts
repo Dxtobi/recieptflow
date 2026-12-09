@@ -183,13 +183,17 @@ function generateToken(payload: object): string {
 }
 
 app.get("/api/auth/google", (req, res) => {
+  // Optional mobile deep link (e.g. receiptflow://auth). Google echoes `state`
+  // back to us on the callback, so we can route the redirect to the app.
+  const mobileRedirect = req.query.mobile_redirect as string | undefined;
   const state = crypto.randomBytes(16).toString("hex");
+  const stateParam = mobileRedirect ? JSON.stringify({ state, mobileRedirect }) : state;
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: GOOGLE_CALLBACK_URL,
     response_type: "code",
     scope: "openid email profile",
-    state,
+    state: stateParam,
     access_type: "offline",
     prompt: "select_account",
   });
@@ -198,8 +202,24 @@ app.get("/api/auth/google", (req, res) => {
 
 app.get("/api/auth/google/callback", async (req, res) => {
   const { code, state, error } = req.query;
+
+  // Extract optional mobile redirect embedded in the OAuth state param
+  let mobileRedirect: string | null = null;
+  if (typeof state === "string") {
+    try {
+      const parsed = JSON.parse(state);
+      if (parsed?.mobileRedirect) mobileRedirect = String(parsed.mobileRedirect);
+    } catch {
+      // state is a plain token (web flow)
+    }
+  }
+  const fallback = (errParam: string) =>
+    mobileRedirect
+      ? res.redirect(`${mobileRedirect}?auth_error=${encodeURIComponent(errParam)}`)
+      : res.redirect(`${APP_URL}?auth_error=${errParam}`);
+
   if (error || !code) {
-    return res.redirect(`${APP_URL}?auth_error=${error || "access_denied"}`);
+    return fallback(typeof error === "string" ? error : "access_denied");
   }
 
   try {
@@ -217,7 +237,7 @@ app.get("/api/auth/google/callback", async (req, res) => {
     });
     const tokens = await tokenRes.json();
     if (!tokens.id_token) {
-      return res.redirect(`${APP_URL}?auth_error=token_exchange_failed`);
+      return fallback("token_exchange_failed");
     }
 
     // Decode the Google ID token to get user info
@@ -227,7 +247,7 @@ app.get("/api/auth/google/callback", async (req, res) => {
     const googleName = payload.name || googleEmail?.split("@")[0] || "User";
 
     if (!googleEmail) {
-      return res.redirect(`${APP_URL}?auth_error=no_email`);
+      return fallback("no_email");
     }
 
     // Find or create user
@@ -250,10 +270,13 @@ app.get("/api/auth/google/callback", async (req, res) => {
 
     const { password: _, ...safeUser } = user.toObject();
     const token = generateToken({ uid: safeUser.uid, email: safeUser.email });
+    if (mobileRedirect) {
+      return res.redirect(`${mobileRedirect}?token=${token}`);
+    }
     res.redirect(`${APP_URL}?token=${token}`);
   } catch (err) {
     console.error("Google OAuth callback error:", err);
-    res.redirect(`${APP_URL}?auth_error=server_error`);
+    fallback("server_error");
   }
 });
 
@@ -511,7 +534,7 @@ async function startServer() {
   } else {
     console.log("dist/index.html not found — serving API-only mode");
     app.get("*", (req, res) => {
-      res.status(200).send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ReceiptFlow</title></head><body><div id="root"></div><script>fetch('/api/stats').then(r=>r.json()).then(d=>{document.getElementById('root').innerHTML='<div style="font-family:sans-serif;padding:40px;max-width:600px;margin:auto;text-align:center"><h1>ReceiptFlow</h1><p>'+d.totalReceipts+' receipts created by '+d.totalUsers+' users</p><hr><p style="color:gray;font-size:14px">Frontend build not deployed. Run: npm run build</p></div>'})</script></body></html>`);
+      res.status(200).send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BillFlow</title></head><body><div id="root"></div><script>fetch('/api/stats').then(r=>r.json()).then(d=>{document.getElementById('root').innerHTML='<div style="font-family:sans-serif;padding:40px;max-width:600px;margin:auto;text-align:center"><h1>BillFlow</h1><p>'+d.totalReceipts+' receipts created by '+d.totalUsers+' users</p><hr><p style="color:gray;font-size:14px">Frontend build not deployed. Run: npm run build</p></div>'})</script></body></html>`);
     });
   }
 
