@@ -482,7 +482,7 @@ export default function Dashboard({ receipts, currencySymbol, onSelectReceipt, o
                   <span className="block truncate text-[13px] font-bold" style={{ color: ink }}>{r.customerName || "Walk-in customer"}</span>
                   <span className="block text-[11px]" style={{ color: muted }}>{formatDate(r.issueDate)} · {r.receiptNumber}</span>
                 </span>
-                <span className="shrink-0 font-mono text-[13px] font-bold" style={{ color: ink }}>{formatCurrency(r.total, currencySymbol)}</span>
+                <span className="shrink-0 font-mono text-[13px] font-bold" style={{ color: ink }}>{formatCurrency(r.total, r.currency || currencySymbol)}</span>
               </button>
             ))}
           </div>

@@ -380,7 +380,7 @@ app.post("/api/receipts", async (req, res) => {
   const {
     userId, customerId, customerName, receiptNumber, issueDate,
     items, subtotal, tax, discount, shipping, total,
-    paymentStatus, paymentMethod, notes, templateStyle,
+    paymentStatus, paymentMethod, currency, notes, templateStyle,
   } = req.body;
 
   if (!userId || !receiptNumber) {
@@ -402,6 +402,7 @@ app.post("/api/receipts", async (req, res) => {
     total: Number(total) || 0,
     paymentStatus: paymentStatus || "pending",
     paymentMethod: paymentMethod || "Cash",
+    currency: currency || "",
     createdAt: new Date().toISOString(),
     notes: notes || "",
     templateStyle: templateStyle || "classic",

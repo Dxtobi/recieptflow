@@ -91,8 +91,19 @@ const defaultReceipt = (): Receipt => ({
   paymentMethod: "Cash",
   paymentStatus: "pending",
   notes: "Thank you for your business!",
-  templateStyle: "classic"
+  templateStyle: defaultTemplateStyle()
 });
+
+// Remember the last style the user picked so new receipts (and their
+// exports) use it instead of silently reverting to classic.
+function defaultTemplateStyle(): Receipt["templateStyle"] {
+  try {
+    const v = localStorage.getItem("billflow:template");
+    return (["classic", "modern", "minimal", "thermal"].includes(v || "") ? (v as Receipt["templateStyle"]) : "classic") as Receipt["templateStyle"];
+  } catch {
+    return "classic";
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Offline support for signed-in users                                 */

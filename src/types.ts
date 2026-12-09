@@ -54,6 +54,7 @@ export interface Receipt {
   total: number;
   paymentMethod: string;
   paymentStatus: "paid" | "pending" | "overdue";
+  currency?: string;
   notes: string;
   templateStyle?: "classic" | "modern" | "minimal" | "thermal";
   createdAt?: string;

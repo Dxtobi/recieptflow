@@ -22,7 +22,9 @@ import {
   ThemeToggle,
   WelcomeScreen,
 } from "./components/Onboarding";
-import html2canvas from "html2canvas";
+// html2canvas-pro: fork with oklch() support (Tailwind v4 colors), which
+// the original html2canvas cannot parse — it broke PNG export entirely.
+import html2canvas from "html2canvas-pro";
 
 import {
   ArrowLeft,
@@ -266,7 +268,7 @@ function HomeView({
                     <span className="block truncate text-[13px] font-bold" style={{ color: "var(--ink)" }}>{r.customerName || "Unnamed customer"}</span>
                     <span className="block text-[11px]" style={{ color: "var(--muted)" }}>{formatDate(r.issueDate)} · {r.receiptNumber}</span>
                   </span>
-                  <span className="shrink-0 font-mono text-[13px] font-bold" style={{ color: "var(--ink)" }}>{formatCurrency(r.total, currencySymbol)}</span>
+                  <span className="shrink-0 font-mono text-[13px] font-bold" style={{ color: "var(--ink)" }}>{formatCurrency(r.total, r.currency || currencySymbol)}</span>
                 </button>
               </React.Fragment>
             ))}
@@ -554,6 +556,7 @@ function AppContent() {
     if (receipt.receiptId) {
       const success = await store.updateReceipt(receipt.receiptId, receipt);
       if (success) {
+        try { localStorage.setItem("billflow:template", receipt.templateStyle || "classic"); } catch { /* ignore */ }
         setPreviewReceipt(receipt);
         setActiveTab("history");
       }
@@ -564,6 +567,7 @@ function AppContent() {
       }
       const created = await store.addReceipt(receipt);
       if (created) {
+        try { localStorage.setItem("billflow:template", created.templateStyle || "classic"); } catch { /* ignore */ }
         setPreviewReceipt(created);
         store.resetActiveReceipt();
         setActiveTab("history");
@@ -604,37 +608,55 @@ function AppContent() {
     await store.deleteReceipt(receiptId);
   };
 
+  // Capture the exact preview on screen (style + currency included) as a
+  // canvas. Waits for images/fonts and two animation frames so the clone
+  // is fully laid out before measuring — prevents clipped bottoms.
+  const captureReceiptCanvas = async (): Promise<HTMLCanvasElement | null> => {
+    const target = document.getElementById("printable-receipt");
+    if (!target) return null;
+    await Promise.all(
+      Array.from(target.querySelectorAll("img")).map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; })
+      )
+    );
+    try { await document.fonts.ready; } catch { /* ignore */ }
+    await new Promise((r) => setTimeout(r, 300));
+    const clone = target.cloneNode(true) as HTMLElement;
+    clone.removeAttribute("id");
+    clone.style.position = "fixed";
+    clone.style.left = "-9999px";
+    clone.style.top = "0";
+    clone.style.width = "600px";
+    clone.style.maxWidth = "none";
+    clone.style.overflow = "visible";
+    clone.style.aspectRatio = "auto";
+    document.body.appendChild(clone);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+    const h = clone.scrollHeight + 16;
+    try {
+      return await html2canvas(clone, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        width: 600,
+        height: h,
+        windowWidth: 600,
+        windowHeight: h,
+      });
+    } finally {
+      document.body.removeChild(clone);
+    }
+  };
+
   const exportAsImage = async (format: "png" | "jpg") => {
     const target = document.getElementById("printable-receipt");
     if (!target) return;
     setIsExporting(true);
     try {
-      await Promise.all(
-        Array.from(target.querySelectorAll("img")).map((img) =>
-          img.complete
-            ? Promise.resolve()
-            : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; })
-        )
-      );
-      await new Promise((r) => setTimeout(r, 300));
-      const clone = target.cloneNode(true) as HTMLElement;
-      clone.style.position = "fixed";
-      clone.style.left = "-9999px";
-      clone.style.top = "0";
-      clone.style.width = "600px";
-      clone.style.overflow = "visible";
-      clone.style.aspectRatio = "auto";
-      document.body.appendChild(clone);
-      const canvas = await html2canvas(clone, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        width: 600,
-        height: clone.scrollHeight,
-        windowWidth: 600,
-        windowHeight: clone.scrollHeight,
-      });
-      document.body.removeChild(clone);
+      const canvas = await captureReceiptCanvas();
+      if (!canvas) throw new Error("capture failed");
       const image = canvas.toDataURL(`image/${format === "png" ? "png" : "jpeg"}, 0.95`);
       const link = document.createElement("a");
       link.download = `Receipt-${previewReceipt?.receiptNumber || "Flow"}.${format}`;
@@ -658,48 +680,52 @@ function AppContent() {
     }
   };
 
-  const triggerPrint = () => window.print();
+  // Print a clean clone of the preview at body level. Printing the modal
+  // DOM directly (visibility trick inside scroll containers) made Chrome
+  // tile/overlap the receipt across pages and mix up instances/styles.
+  const triggerPrint = () => {
+    const src = document.getElementById("printable-receipt");
+    if (!src) {
+      window.print();
+      return;
+    }
+    let root = document.getElementById("print-root");
+    if (!root) {
+      root = document.createElement("div");
+      root.id = "print-root";
+      document.body.appendChild(root);
+    }
+    root.innerHTML = "";
+    const clone = src.cloneNode(true) as HTMLElement;
+    clone.removeAttribute("id");
+    clone.classList.add("print-clone");
+    root.appendChild(clone);
+    const cleanup = () => {
+      root!.innerHTML = "";
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    setTimeout(() => window.print(), 60);
+  };
 
   const shareWhatsAppImage = async () => {
     if (!previewReceipt) return;
     setIsExporting(true);
     try {
-      const target = document.getElementById("printable-receipt");
-      if (!target) { setIsExporting(false); return; }
-      await Promise.all(
-        Array.from(target.querySelectorAll("img")).map((img) =>
-          img.complete
-            ? Promise.resolve()
-            : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; })
-        )
-      );
-      await new Promise((r) => setTimeout(r, 300));
-      const clone = target.cloneNode(true) as HTMLElement;
-      clone.style.position = "fixed";
-      clone.style.left = "-9999px";
-      clone.style.top = "0";
-      clone.style.width = "600px";
-      clone.style.overflow = "visible";
-      clone.style.aspectRatio = "auto";
-      document.body.appendChild(clone);
-      const canvas = await html2canvas(clone, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        width: 600,
-        height: clone.scrollHeight,
-        windowWidth: 600,
-        windowHeight: clone.scrollHeight,
-      });
-      document.body.removeChild(clone);
+      const canvas = await captureReceiptCanvas();
+      if (!canvas) throw new Error("capture failed");
       const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
       if (!imageBlob) { setIsExporting(false); return; }
       const file = new File([imageBlob], `Receipt-${previewReceipt.receiptNumber}.png`, { type: "image/png" });
       if (navigator.share && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: `Receipt ${previewReceipt.receiptNumber}` });
       } else {
+        // No native file share (e.g. desktop Chrome): download the PNG for
+        // attaching, and open WhatsApp with the full receipt text ready.
         const url = URL.createObjectURL(imageBlob);
-        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(`Receipt ${previewReceipt.receiptNumber}`)}`, "_blank");
+        const itemsText = previewReceipt.items.map((item) => `• ${item.name} (${item.quantity}x)`).join("\n");
+        const text = `🧾 *RECEIPT ${previewReceipt.receiptNumber}*\n\n*Billed To:* ${previewReceipt.customerName}\n*Date:* ${previewReceipt.issueDate}\n\n*Items:*\n${itemsText}\n\n*Total:* ${previewReceipt.currency || store.businessProfile.currency}${previewReceipt.total.toFixed(2)}\n\nThank you for doing business with ${store.businessProfile.name || "us"}!`;
+        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
         const link = document.createElement("a");
         link.download = `Receipt-${previewReceipt.receiptNumber}.png`;
         link.href = url;
@@ -709,7 +735,7 @@ function AppContent() {
     } catch (err) {
       console.error("WhatsApp image share failed", err);
       const itemsText = previewReceipt.items.map((item) => `• ${item.name} (${item.quantity}x)`).join("\n");
-      const text = `🧾 *RECEIPT ${previewReceipt.receiptNumber}*\n\n*Billed To:* ${previewReceipt.customerName}\n*Date:* ${previewReceipt.issueDate}\n\n*Items:*\n${itemsText}\n\n*Total:* ${store.businessProfile.currency}${previewReceipt.total.toFixed(2)}\n\nThank you for doing business with ${store.businessProfile.name || "us"}!`;
+      const text = `🧾 *RECEIPT ${previewReceipt.receiptNumber}*\n\n*Billed To:* ${previewReceipt.customerName}\n*Date:* ${previewReceipt.issueDate}\n\n*Items:*\n${itemsText}\n\n*Total:* ${previewReceipt.currency || store.businessProfile.currency}${previewReceipt.total.toFixed(2)}\n\nThank you for doing business with ${store.businessProfile.name || "us"}!`;
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
     } finally {
       setIsExporting(false);
@@ -975,8 +1001,35 @@ function AppContent() {
             <div className="h-10 w-10" />
           </div>
 
+          {/* Style switcher: exports always match what's on screen */}
+          <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-2" style={{ background: "var(--surface)", borderColor: "var(--line)" }} role="tablist" aria-label="Receipt style">
+            {(["classic", "modern", "minimal", "thermal"] as const).map((s) => {
+              const active = (previewReceipt.templateStyle || "classic") === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setPreviewReceipt({ ...previewReceipt, templateStyle: s });
+                    try { localStorage.setItem("billflow:template", s); } catch { /* ignore */ }
+                  }}
+                  className="shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold capitalize transition active:scale-95"
+                  style={{
+                    background: active ? "var(--accent)" : "var(--canvas)",
+                    borderColor: active ? "var(--accent)" : "var(--line)",
+                    color: active ? "var(--accent-ink)" : "var(--muted)",
+                  }}
+                >
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="app-scroll flex-1 overflow-y-auto p-3">
-            <ReceiptPreview receipt={previewReceipt} businessProfile={store.businessProfile} isRegisteredUser={isRegisteredUser} />
+            <ReceiptPreview receipt={previewReceipt} businessProfile={store.businessProfile} isRegisteredUser={isRegisteredUser} printableId="printable-receipt" />
           </div>
 
           <div className="shrink-0 space-y-2 border-t p-3" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>

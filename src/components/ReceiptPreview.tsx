@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import QRCodeLib from "qrcode";
 import { Receipt, BusinessProfile } from "../types";
 import { formatCurrency, formatDate } from "../utils";
 
@@ -7,9 +8,12 @@ interface ReceiptPreviewProps {
   receipt: Receipt;
   businessProfile: BusinessProfile;
   isRegisteredUser: boolean;
+  /** Set only on the preview instance used for PNG/PDF export, so
+   *  export/print always capture the exact style being viewed. */
+  printableId?: string;
 }
 
-export default function ReceiptPreview({ receipt, businessProfile, isRegisteredUser }: ReceiptPreviewProps) {
+export default function ReceiptPreview({ receipt, businessProfile, isRegisteredUser, printableId }: ReceiptPreviewProps) {
   const {
     receiptNumber,
     issueDate,
@@ -32,12 +36,25 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
 
   // Render different template styles
   const isThermal = templateStyle === "thermal";
-  const currencySymbol = businessProfile.currency || "₦";
+  // Per-receipt currency overrides the business default.
+  const currencySymbol = receipt.currency || businessProfile.currency || "₦";
 
-  // Dynamic QR Code link from a public QR generator for registered users
-  // It encodes receipt metadata like Number, Date, Total, Status
+  // QR encodes receipt metadata (number, total, date, status). Generated
+  // locally as a data URL so exports never depend on a third-party image
+  // service (which could also taint the canvas and break PNG download).
   const qrData = `Receipt: ${receiptNumber} | Total: ${currencySymbol}${total} | Issued: ${issueDate} | Status: ${paymentStatus}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(qrData)}`;
+  const [qrImg, setQrImg] = useState("");
+  useEffect(() => {
+    let alive = true;
+    QRCodeLib.toDataURL(qrData, { width: 240, margin: 1 })
+      .then((url) => {
+        if (alive) setQrImg(url);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [qrData]);
 
   // Payment Status classes
   // The receipt is paper: these badges never follow the app's dark theme.
@@ -49,8 +66,8 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
 
   if (isThermal) {
     return (
-      <div 
-        id="printable-receipt" 
+      <div
+        id={printableId}
         className="mx-auto max-w-[340px] bg-white p-4 text-black font-mono text-xs shadow-md border border-gray-100 relative"
         style={{ color: "#000000", fontFamily: "Courier New, monospace" }}
       >
@@ -178,14 +195,12 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
 
         {/* QR Code and Signature */}
         <div className="mt-4 flex flex-col items-center space-y-3">
-          {isRegisteredUser && (
+          {qrImg && (
             <div className="text-center space-y-1">
-              <img 
-                src={qrUrl} 
-                alt="Verification QR Code" 
+              <img
+                src={qrImg}
+                alt="Verification QR Code"
                 className="w-24 h-24 border border-gray-300 p-1 mx-auto bg-white"
-                crossOrigin="anonymous"
-                referrerPolicy="no-referrer"
               />
               <p className="text-[8px] text-gray-500 uppercase">Scan to Verify Receipt</p>
             </div>
@@ -210,7 +225,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
   // Styles for other themes
   const templates = {
     classic: {
-      card: "bg-white text-slate-800 p-8 rounded-none border-t-[8px] border-amber-600 shadow-md",
+      card: "bg-white text-slate-800 p-4 sm:p-8 rounded-none border-t-[8px] border-amber-600 shadow-md",
       fontHeading: "font-serif text-slate-900",
       fontBody: "font-sans",
       accentBg: "bg-slate-100",
@@ -218,7 +233,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
       headerAlign: "text-left"
     },
     modern: {
-      card: "bg-white text-slate-800 p-8 rounded-none border-l-[8px] border-indigo-600 shadow-md",
+      card: "bg-white text-slate-800 p-4 sm:p-8 rounded-none border-l-[8px] border-indigo-600 shadow-md",
       fontHeading: "font-sans font-extrabold text-slate-900 tracking-tight",
       fontBody: "font-sans",
       accentBg: "bg-indigo-50/50",
@@ -226,7 +241,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
       headerAlign: "text-left"
     },
     minimal: {
-      card: "bg-white text-zinc-800 p-8 rounded-none shadow-sm border border-zinc-200",
+      card: "bg-white text-zinc-800 p-4 sm:p-8 rounded-none shadow-sm border border-zinc-200",
       fontHeading: "font-sans font-light text-zinc-900 tracking-wide",
       fontBody: "font-sans",
       accentBg: "bg-zinc-50",
@@ -238,7 +253,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
   const style = templates[templateStyle as keyof typeof templates] || templates.classic;
 
   return (
-    <div id="printable-receipt" className={`${style.card} ${style.fontBody} w-full min-h-0 overflow-visible flex flex-col select-none relative`} style={{ backgroundColor: "#ffffff", color: "#1e293b" }}>
+    <div id={printableId} className={`${style.card} ${style.fontBody} w-full min-h-0 overflow-visible flex flex-col select-none relative`} style={{ backgroundColor: "#ffffff", color: "#1e293b" }}>
       {businessProfile.logo && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
           <img
@@ -251,8 +266,8 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
       )}
       {/* Top Header */}
       <div>
-        <div className={`flex flex-col md:flex-row md:justify-between items-start md:items-center border-b ${style.borderClr} pb-6 gap-4`}>
-          <div>
+        <div className={`flex flex-row justify-between items-start gap-3 border-b ${style.borderClr} pb-6`}>
+          <div className="min-w-0">
             {businessProfile.logo && (
               <img src={businessProfile.logo} alt="Logo" className="h-12 mb-2 object-contain" />
             )}
@@ -267,7 +282,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
             </div>
           </div>
 
-          <div className="md:text-right space-y-2">
+          <div className="shrink-0 space-y-2 text-right">
             <div className="inline-block px-3 py-1 rounded-full text-xs font-semibold border uppercase tracking-wider">
               RECEIPT
             </div>
@@ -278,7 +293,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
         </div>
 
         {/* Customer and Payment Summary */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 my-6">
+        <div className="grid grid-cols-2 gap-4 my-6">
           <div>
             <h3 className="text-xs uppercase font-bold text-gray-400 mb-2">Billed To</h3>
             <p className="text-sm font-bold text-gray-800">{customerName || "Walk-in Customer"}</p>
@@ -311,22 +326,28 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
 
         {/* Items Table */}
         <div className="mt-6">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full table-fixed text-left border-collapse text-[11px] sm:text-xs">
+            <colgroup>
+              <col style={{ width: "36%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "24%" }} />
+              <col style={{ width: "30%" }} />
+            </colgroup>
             <thead>
               <tr className={`${style.accentBg} text-gray-600 uppercase font-bold tracking-wider border-b ${style.borderClr}`}>
-                <th className="py-2.5 px-3">Description</th>
-                <th className="py-2.5 px-3 text-center">Qty</th>
-                <th className="py-2.5 px-3 text-right">Unit Price</th>
-                <th className="py-2.5 px-3 text-right">Total</th>
+                <th className="py-2.5 px-1.5 sm:px-3">Description</th>
+                <th className="py-2.5 px-1.5 sm:px-3 text-center">Qty</th>
+                <th className="py-2.5 px-1.5 sm:px-3 text-right">Unit Price</th>
+                <th className="py-2.5 px-1.5 sm:px-3 text-right">Total</th>
               </tr>
             </thead>
             <tbody>
               {items.map((item, index) => (
                 <tr key={index} className={`border-b ${style.borderClr} hover:bg-slate-50/50`}>
-                  <td className="py-3 px-3 font-medium text-gray-800">{item.name || `Item ${index + 1}`}</td>
-                  <td className="py-3 px-3 text-center text-gray-600">{item.quantity}</td>
-                  <td className="py-3 px-3 text-right text-gray-600">{formatCurrency(item.price, currencySymbol)}</td>
-                  <td className="py-3 px-3 text-right font-semibold text-gray-800">{formatCurrency(item.total, currencySymbol)}</td>
+                  <td className="py-3 px-1.5 sm:px-3 font-medium text-gray-800 break-words">{item.name || `Item ${index + 1}`}</td>
+                  <td className="py-3 px-1.5 sm:px-3 text-center text-gray-600">{item.quantity}</td>
+                  <td className="py-3 px-1.5 sm:px-3 text-right text-gray-600">{formatCurrency(item.price, currencySymbol)}</td>
+                  <td className="py-3 px-1.5 sm:px-3 text-right font-semibold whitespace-nowrap text-gray-800">{formatCurrency(item.total, currencySymbol)}</td>
                 </tr>
               ))}
             </tbody>
@@ -336,9 +357,9 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
 
       {/* Footer Totals & Stamps */}
       <div className="mt-8 border-t border-slate-100 pt-6">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-end">
+        <div className="grid grid-cols-1 gap-6 items-end">
           {/* Notes and QR */}
-          <div className="md:col-span-7 space-y-4">
+          <div className="space-y-4">
             {notes && (
               <div className="rounded bg-slate-50 p-3 border border-slate-100">
                 <p className="text-[10px] uppercase tracking-wider text-gray-400 font-bold mb-1">Receipt Notes</p>
@@ -346,54 +367,52 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
               </div>
             )}
             
-            {/* Show QR code if registered */}
-            {isRegisteredUser && (
+            {/* QR code for every receipt */}
+            {qrImg && (
               <div className="flex items-center gap-3">
-                <img 
-                  src={qrUrl} 
-                  alt="Receipt verification QR code" 
-                  className="w-16 h-16 border border-gray-200 p-1 bg-white"
-                  crossOrigin="anonymous"
-                  referrerPolicy="no-referrer"
+                <img
+                  src={qrImg}
+                  alt="Receipt verification QR code"
+                  className="h-16 w-16 border border-gray-200 bg-white p-1"
                 />
                 <div className="text-[10px] text-gray-500">
-                  <p className="font-bold text-gray-700 uppercase tracking-wide">VERIFIED RECEIPT</p>
-                  <p>Authentic document backed by cloud storage.</p>
-                  <p className="mt-0.5 text-[8px] font-mono text-gray-400">ID: {receiptNumber.replace(/[^a-zA-Z0-9]/g, "")}</p>
+                  <p className="font-bold uppercase tracking-wide text-gray-700">Scan to verify</p>
+                  <p>Receipt details are encoded in this code.</p>
+                  <p className="mt-0.5 font-mono text-[8px] text-gray-400">ID: {receiptNumber.replace(/[^a-zA-Z0-9]/g, "")}</p>
                 </div>
               </div>
             )}
           </div>
 
           {/* Totals & Signature */}
-          <div className="md:col-span-5 space-y-4">
+          <div className="space-y-4">
             <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between text-gray-500">
-                <span>Subtotal:</span>
-                <span>{formatCurrency(subtotal, currencySymbol)}</span>
+              <div className="flex justify-between gap-3 text-gray-500">
+                <span className="min-w-0">Subtotal:</span>
+                <span className="shrink-0 whitespace-nowrap">{formatCurrency(subtotal, currencySymbol)}</span>
               </div>
               {discount > 0 && (
-                <div className="flex justify-between text-rose-500 font-medium">
-                  <span>Discount:</span>
-                  <span>-{formatCurrency(discount, currencySymbol)}</span>
+                <div className="flex justify-between gap-3 text-rose-500 font-medium">
+                  <span className="min-w-0">Discount:</span>
+                  <span className="shrink-0 whitespace-nowrap">-{formatCurrency(discount, currencySymbol)}</span>
                 </div>
               )}
               {tax > 0 && (
-                <div className="flex justify-between text-gray-500">
-                  <span>Tax ({tax}%):</span>
-                  <span>{formatCurrency((subtotal * tax) / 100, currencySymbol)}</span>
+                <div className="flex justify-between gap-3 text-gray-500">
+                  <span className="min-w-0">Tax ({tax}%):</span>
+                  <span className="shrink-0 whitespace-nowrap">{formatCurrency((subtotal * tax) / 100, currencySymbol)}</span>
                 </div>
               )}
               {shipping > 0 && (
-                <div className="flex justify-between text-gray-500">
-                  <span>Shipping:</span>
-                  <span>{formatCurrency(shipping, currencySymbol)}</span>
+                <div className="flex justify-between gap-3 text-gray-500">
+                  <span className="min-w-0">Shipping:</span>
+                  <span className="shrink-0 whitespace-nowrap">{formatCurrency(shipping, currencySymbol)}</span>
                 </div>
               )}
               <div className={`border-t ${style.borderClr} my-1.5`}></div>
-              <div className="flex justify-between text-sm font-bold text-slate-900">
-                <span>Grand Total:</span>
-                <span>{formatCurrency(total, currencySymbol)}</span>
+              <div className="flex justify-between gap-3 text-sm font-bold text-slate-900">
+                <span className="min-w-0">Grand Total:</span>
+                <span className="shrink-0 whitespace-nowrap">{formatCurrency(total, currencySymbol)}</span>
               </div>
             </div>
 

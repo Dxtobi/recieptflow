@@ -184,7 +184,7 @@ export default function HistoryList({
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 shrink-0">
                   <p className="whitespace-nowrap font-mono text-[15px] font-extrabold" style={{ color: "var(--ink)" }}>
-                    {formatCurrency(receipt.total, currencySymbol)}
+                    {formatCurrency(receipt.total, receipt.currency || currencySymbol)}
                   </p>
                   <p className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
                     {receipt.items.length} {receipt.items.length === 1 ? "item" : "items"}

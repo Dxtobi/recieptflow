@@ -17,6 +17,22 @@ interface QuickReceiptFormProps {
 
 const suggestions = ["Sale", "Service", "Food", "Airtime"];
 
+const currencies = [
+  { symbol: "₦", label: "₦ NGN" },
+  { symbol: "$", label: "$ USD" },
+  { symbol: "€", label: "€ EUR" },
+  { symbol: "£", label: "£ GBP" },
+  { symbol: "₹", label: "₹ INR" },
+  { symbol: "¥", label: "¥ JPY" },
+];
+
+const styles: { value: NonNullable<Receipt["templateStyle"]> }[] = [
+  { value: "classic" },
+  { value: "modern" },
+  { value: "minimal" },
+  { value: "thermal" },
+];
+
 export default function QuickReceiptForm({
   initialReceipt,
   currencySymbol,
@@ -36,6 +52,8 @@ export default function QuickReceiptForm({
   const [status, setStatus] = useState<"paid" | "pending">(
     initialReceipt.receiptId && initialReceipt.paymentStatus === "pending" ? "pending" : "paid"
   );
+  const [currency, setCurrency] = useState(initialReceipt.currency || currencySymbol);
+  const [style, setStyle] = useState(initialReceipt.templateStyle || "classic");
 
   useEffect(() => {
     setAmount(initialReceipt.total ? String(initialReceipt.total) : "");
@@ -44,7 +62,9 @@ export default function QuickReceiptForm({
     );
     setCustomer(initialReceipt.customerName || "");
     setStatus(initialReceipt.receiptId && initialReceipt.paymentStatus === "pending" ? "pending" : "paid");
-  }, [initialReceipt]);
+    setCurrency(initialReceipt.currency || currencySymbol);
+    setStyle(initialReceipt.templateStyle || "classic");
+  }, [initialReceipt, currencySymbol]);
 
   const value = Math.max(0, Number(amount) || 0);
   const valid = value > 0;
@@ -60,6 +80,8 @@ export default function QuickReceiptForm({
     shipping: 0,
     paymentMethod: "Cash",
     paymentStatus: status,
+    currency,
+    templateStyle: style,
     notes: initialReceipt.notes || "Thank you for your business!",
     receiptNumber: initialReceipt.receiptNumber || generateReceiptNumber("RF"),
   });
@@ -79,7 +101,7 @@ export default function QuickReceiptForm({
       <section className="rounded-2xl border p-5" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
         <label htmlFor="quick-amount" className="text-[12px] font-bold" style={{ color: "var(--muted)" }}>Amount paid</label>
         <div className="mt-2 flex items-center gap-2 rounded-2xl border px-4" style={{ background: "var(--canvas)", borderColor: "var(--line)" }}>
-          <span className="font-mono text-[26px] font-bold" style={{ color: "var(--muted)" }}>{currencySymbol}</span>
+          <span className="font-mono text-[26px] font-bold" style={{ color: "var(--muted)" }}>{currency}</span>
           <input
             id="quick-amount"
             type="text"
@@ -92,6 +114,55 @@ export default function QuickReceiptForm({
           />
         </div>
         <p className="mt-2 text-[11px]" style={{ color: "var(--muted)" }}>The total that appears on the receipt.</p>
+      </section>
+
+      <section className="space-y-4 rounded-2xl border p-5" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
+        <div>
+          <p className="text-[12px] font-bold" style={{ color: "var(--muted)" }}>Currency for this receipt</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {currencies.map((c) => {
+              const active = currency === c.symbol;
+              return (
+                <button
+                  key={c.symbol}
+                  type="button"
+                  onClick={() => setCurrency(c.symbol)}
+                  className="rounded-full border px-3 py-1.5 text-[12px] font-bold transition active:scale-95"
+                  style={{
+                    background: active ? "var(--accent)" : "var(--canvas)",
+                    borderColor: active ? "var(--accent)" : "var(--line)",
+                    color: active ? "var(--accent-ink)" : "var(--muted)",
+                  }}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div>
+          <p className="text-[12px] font-bold" style={{ color: "var(--muted)" }}>Receipt style</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {styles.map((s) => {
+              const active = style === s.value;
+              return (
+                <button
+                  key={s.value}
+                  type="button"
+                  onClick={() => setStyle(s.value)}
+                  className="rounded-full border px-3 py-1.5 text-[12px] font-bold capitalize transition active:scale-95"
+                  style={{
+                    background: active ? "var(--accent)" : "var(--canvas)",
+                    borderColor: active ? "var(--accent)" : "var(--line)",
+                    color: active ? "var(--accent-ink)" : "var(--muted)",
+                  }}
+                >
+                  {s.value}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       <section className="space-y-3 rounded-2xl border p-5" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
@@ -180,7 +251,7 @@ export default function QuickReceiptForm({
             {description.trim() || "Purchase"}{customer.trim() ? ` · ${customer.trim()}` : ""}
           </p>
           <p className="mt-3 font-mono text-[28px] font-bold tracking-tight" style={{ color: "var(--ink)" }}>
-            {formatCurrency(value, currencySymbol)}
+            {formatCurrency(value, currency)}
           </p>
           <span className="mt-2 inline-block rounded-full px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider" style={{ background: status === "paid" ? "#d1fae5" : "var(--accent-soft)", color: status === "paid" ? "#065f46" : "var(--accent)" }}>
             {status}

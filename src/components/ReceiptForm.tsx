@@ -4,7 +4,6 @@ import { generateReceiptNumber } from "../utils";
 import { Plus, Trash2, Save, Eye, RefreshCw, Sparkles, Camera, X, QrCode, ChevronDown } from "lucide-react";
 import Divider from "./Divider";
 import { Html5Qrcode } from "html5-qrcode";
-import ReceiptPreview from "./ReceiptPreview";
 
 interface ReceiptFormProps {
   initialReceipt: Receipt;
@@ -38,6 +37,7 @@ export default function ReceiptForm({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAdjustments, setShowAdjustments] = useState(false);
   const [showProducts, setShowProducts] = useState(false);
+  const sym = receipt.currency || currencySymbol;
 
   const handleParsedData = (dataStr: string) => {
     try {
@@ -81,7 +81,7 @@ export default function ReceiptForm({
             total
           };
         });
-        setScanStatus({ success: true, message: `Added item: ${name} (${currencySymbol}${price.toFixed(2)})` });
+        setScanStatus({ success: true, message: `Added item: ${name} (${sym}${price.toFixed(2)})` });
         setTimeout(() => setScanStatus(null), 2000);
         return;
       }
@@ -107,7 +107,7 @@ export default function ReceiptForm({
             total
           };
         });
-        setScanStatus({ success: true, message: `Found Product: ${matchedProduct.name} (${currencySymbol}${matchedProduct.price.toFixed(2)})` });
+        setScanStatus({ success: true, message: `Found Product: ${matchedProduct.name} (${sym}${matchedProduct.price.toFixed(2)})` });
         setTimeout(() => setScanStatus(null), 2000);
         return;
       }
@@ -420,6 +420,21 @@ export default function ReceiptForm({
                 ))}
               </div>
             </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Currency for this receipt</label>
+              <select
+                value={receipt.currency || currencySymbol}
+                onChange={(e) => handleFieldChange("currency", e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none text-zinc-900 dark:text-zinc-100"
+              >
+                <option value="₦">NGN (₦)</option>
+                <option value="$">USD ($)</option>
+                <option value="€">EUR (€)</option>
+                <option value="£">GBP (£)</option>
+                <option value="₹">INR (₹)</option>
+                <option value="¥">JPY/CNY (¥)</option>
+              </select>
+            </div>
             <button
               type="button"
               onClick={() => { setIsScanning(true); setScanStatus(null); setScanError(null); }}
@@ -529,7 +544,7 @@ export default function ReceiptForm({
                   >
                     <option value="">-- Choose --</option>
                     {products.map(p => (
-                      <option key={p.productId} value={p.productId}>{p.name} ({currencySymbol}{p.price})</option>
+                      <option key={p.productId} value={p.productId}>{p.name} ({sym}{p.price})</option>
                     ))}
                   </select>
                 </div>
@@ -560,7 +575,7 @@ export default function ReceiptForm({
                 </div>
 
                 <div className="w-full">
-                  <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-0.5">Price ({currencySymbol})</label>
+                  <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-0.5">Price ({sym})</label>
                   <input
                     type="number"
                     min="0"
@@ -574,7 +589,7 @@ export default function ReceiptForm({
 
               <div className="flex items-center justify-between w-full gap-2">
                 <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
-                  {currencySymbol}{(item.quantity * item.price || 0).toFixed(2)}
+                  {sym}{(item.quantity * item.price || 0).toFixed(2)}
                 </p>
                 <button
                   type="button"
@@ -662,7 +677,7 @@ export default function ReceiptForm({
           <div className="space-y-3">
             <div className="flex items-center justify-between text-sm">
               <span className="text-zinc-500 font-medium">Subtotal</span>
-              <span className="font-bold text-zinc-800 dark:text-zinc-200">{currencySymbol}{receipt.subtotal.toFixed(2)}</span>
+              <span className="font-bold text-zinc-800 dark:text-zinc-200">{sym}{receipt.subtotal.toFixed(2)}</span>
             </div>
 
             <button
@@ -676,7 +691,7 @@ export default function ReceiptForm({
             {showAdjustments && (
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Discount ({currencySymbol})</label>
+                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Discount ({sym})</label>
                   <input type="number" min="0" step="0.01" value={receipt.discount} onChange={(e) => handleFieldChange("discount", Number(e.target.value))} className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none font-semibold text-zinc-900 dark:text-zinc-100" />
                 </div>
                 <div>
@@ -684,7 +699,7 @@ export default function ReceiptForm({
                   <input type="number" min="0" step="0.1" value={receipt.tax} onChange={(e) => handleFieldChange("tax", Number(e.target.value))} className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none font-semibold text-zinc-900 dark:text-zinc-100" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Shipping ({currencySymbol})</label>
+                  <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-0.5">Shipping ({sym})</label>
                   <input type="number" min="0" step="0.01" value={receipt.shipping} onChange={(e) => handleFieldChange("shipping", Number(e.target.value))} className="w-full px-2 py-1 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg outline-none font-semibold text-zinc-900 dark:text-zinc-100" />
                 </div>
               </div>
@@ -695,7 +710,7 @@ export default function ReceiptForm({
             <div className="flex items-center justify-between text-base">
               <span className="text-zinc-700 dark:text-zinc-300 font-bold">Grand Total</span>
               <span className="font-extrabold text-zinc-950 dark:text-white text-lg">
-                {currencySymbol}{receipt.total.toFixed(2)}
+                {sym}{receipt.total.toFixed(2)}
               </span>
             </div>
           </div>
@@ -706,7 +721,7 @@ export default function ReceiptForm({
       <div className="sticky bottom-0 -mx-4 sm:-mx-6 mt-2 flex items-center gap-2 bg-white/95 dark:bg-zinc-900/95 px-4 sm:px-6 py-3 backdrop-blur">
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Total</p>
-          <p className="font-mono text-lg font-extrabold text-zinc-900 dark:text-white">{currencySymbol}{receipt.total.toFixed(2)}</p>
+          <p className="font-mono text-lg font-extrabold text-zinc-900 dark:text-white">{sym}{receipt.total.toFixed(2)}</p>
         </div>
         <button
           type="button"

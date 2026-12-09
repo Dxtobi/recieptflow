@@ -26,6 +26,7 @@ export interface IReceipt extends Document {
   total: number;
   paymentMethod: string;
   paymentStatus: "paid" | "pending" | "overdue";
+  currency: string;
   notes: string;
   templateStyle: "classic" | "modern" | "minimal" | "thermal";
   createdAt: string;
@@ -64,6 +65,7 @@ const ReceiptSchema = new Schema<IReceipt>({
     enum: ["paid", "pending", "overdue"],
     default: "pending",
   },
+  currency: { type: String, default: "" },
   notes: { type: String, default: "" },
   templateStyle: {
     type: String,
