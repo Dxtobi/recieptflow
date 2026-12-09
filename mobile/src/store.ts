@@ -80,6 +80,8 @@ function isNetworkError(err: unknown): boolean {
   return err instanceof TypeError;
 }
 
+let syncInProgress = false;
+
 function getDefaultCurrency(): string {
   // Use locale to pick a sensible default currency symbol
   try {
@@ -671,7 +673,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   syncOutbox: async () => {
     const { user, isGuest } = get();
     if (!user || isGuest) return;
+    if (syncInProgress) return;
+    syncInProgress = true;
 
+    try {
     let ops = await loadOutbox(user.uid);
     set({ pendingSync: ops.length });
 
@@ -753,6 +758,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (ops.length === 0) {
       await Promise.all([get().fetchReceipts(), get().fetchCustomers(), get().fetchProducts()]);
       await get().fetchDashboardStats();
+    }
+    } finally {
+      syncInProgress = false;
     }
   },
 

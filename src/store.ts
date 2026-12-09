@@ -195,6 +195,7 @@ function computeLocalStats(receipts: Receipt[]): DashboardStats {
 }
 
 let onlineHooked = false;
+let syncInProgress = false;
 
 export const useAppStore = create<AppState>((set, get) => ({
   user: null,
@@ -714,7 +715,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   syncOutbox: async () => {
     const { user, isGuest } = get();
     if (!user || isGuest) return;
+    if (syncInProgress) return;
+    syncInProgress = true;
 
+    try {
     let ops = loadOutbox(user.uid);
     set({ pendingSync: ops.length });
 
@@ -798,6 +802,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Reconcile with the server so remapped entities match exactly.
       await Promise.all([get().fetchReceipts(), get().fetchCustomers(), get().fetchProducts()]);
       await get().fetchDashboardStats();
+    }
+    } finally {
+      syncInProgress = false;
     }
   },
 
