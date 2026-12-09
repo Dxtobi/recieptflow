@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Receipt } from "../types";
 import { formatCurrency, formatDate } from "../utils";
-import { Search, Filter, Copy, Trash2, Eye, Edit2, ShieldAlert, FileText } from "lucide-react";
+import { Search, Copy, Trash2, Eye, Edit2, ShieldAlert, FileText } from "lucide-react";
+import Divider from "./Divider";
 
 interface HistoryListProps {
   receipts: Receipt[];
@@ -13,6 +14,13 @@ interface HistoryListProps {
   isRegisteredUser: boolean;
   onPromptAuth: () => void;
 }
+
+const statusChips = [
+  { value: "all", label: "All" },
+  { value: "paid", label: "Paid" },
+  { value: "pending", label: "Pending" },
+  { value: "overdue", label: "Overdue" },
+];
 
 export default function HistoryList({
   receipts,
@@ -27,154 +35,211 @@ export default function HistoryList({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  // Filter & Search computation
   const filtered = receipts.filter((r) => {
     const matchesSearch =
       r.customerName.toLowerCase().includes(search.toLowerCase()) ||
       r.receiptNumber.toLowerCase().includes(search.toLowerCase()) ||
       (r.customerEmail && r.customerEmail.toLowerCase().includes(search.toLowerCase()));
-      
+
     const matchesStatus = statusFilter === "all" || r.paymentStatus === statusFilter;
-    
+
     return matchesSearch && matchesStatus;
   });
 
+  const statusStyle = (status: string) =>
+    ({
+      paid: { background: "#ecfdf5", color: "#047857", borderColor: "#a7f3d0" },
+      pending: { background: "#fffbeb", color: "#b45309", borderColor: "#fde68a" },
+      overdue: { background: "#fff1f2", color: "#be123c", borderColor: "#fecdd3" },
+    }[status] || { background: "var(--canvas)", color: "var(--muted)", borderColor: "var(--line)" });
+
+  const actionBtn =
+    "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition active:scale-95";
+
   return (
-    <div className="space-y-4">
-      {/* Search and Filters Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-zinc-900/50 p-3 sm:p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-3 w-4 h-4 text-zinc-400" />
+    <div className="space-y-4 pb-2">
+      {/* Search + status chips */}
+      <div
+        className="space-y-3 rounded-2xl border p-3.5"
+        style={{ background: "var(--surface)", borderColor: "var(--line)" }}
+      >
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2"
+            style={{ color: "var(--muted)" }}
+          />
           <input
             type="text"
-            placeholder="Search by customer name, receipt #..."
+            placeholder="Search customer or receipt #"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-900 dark:text-zinc-100"
+            className="tap-target w-full rounded-xl border pl-11 pr-4 text-[15px] outline-none"
+            style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--ink)" }}
           />
         </div>
-
-        <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-zinc-400" />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-sm px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400 text-zinc-800 dark:text-zinc-200"
-          >
-            <option value="all">All Statuses</option>
-            <option value="paid">Paid</option>
-            <option value="pending">Pending</option>
-            <option value="overdue">Overdue</option>
-          </select>
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by status">
+          {statusChips.map((chip) => {
+            const active = statusFilter === chip.value;
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setStatusFilter(chip.value)}
+                className="rounded-full border px-3.5 py-1.5 text-[12px] font-bold transition active:scale-95"
+                style={{
+                  background: active ? "var(--accent)" : "var(--canvas)",
+                  borderColor: active ? "var(--accent)" : "var(--line)",
+                  color: active ? "var(--accent-ink)" : "var(--muted)",
+                }}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Guest warning banner for History */}
+      {/* Guest warning banner */}
       {!isRegisteredUser && (
-        <div className="flex flex-col md:flex-row items-center justify-between p-3 sm:p-4 bg-zinc-50 dark:bg-zinc-900/40 rounded-xl border border-zinc-200 dark:border-zinc-800 gap-3">
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="w-5 h-5 text-zinc-550 dark:text-zinc-400 flex-shrink-0" />
-            <div>
-              <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Guest Mode</p>
-              <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Your receipts are saved locally in this browser. Sign in to back them up to the cloud.
+        <div
+          className="flex items-center justify-between gap-3 rounded-2xl border p-3.5"
+          style={{ background: "var(--surface)", borderColor: "var(--line)" }}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ShieldAlert className="h-5 w-5 shrink-0" style={{ color: "var(--muted)" }} />
+            <div className="min-w-0">
+              <p className="text-[12px] font-bold" style={{ color: "var(--ink)" }}>Guest Mode</p>
+              <p className="text-[11px] leading-relaxed" style={{ color: "var(--muted)" }}>
+                Receipts are saved on this device. Sign in to back them up to the cloud.
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onPromptAuth}
-            className="text-xs font-bold px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 rounded-lg transition shrink-0"
+            className="shrink-0 rounded-xl px-3 py-2.5 text-[12px] font-bold"
+            style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
           >
-            Backup in Cloud
+            Backup
           </button>
         </div>
       )}
 
-      {/* Receipts List */}
-      <div className="space-y-2">
-        {filtered.length === 0 ? (
-          <div className="text-center py-12 bg-white dark:bg-zinc-900/50 rounded-2xl border border-zinc-200 dark:border-zinc-800">
-            <Search className="w-8 h-8 text-zinc-300 mx-auto mb-2" />
-            <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">No Receipts Found</p>
-            <p className="text-xs text-zinc-500 mt-1">Try adjusting your filters, searching for someone else, or create your first receipt.</p>
+      {/* Receipts list */}
+      {filtered.length === 0 ? (
+        <div
+          className="rounded-2xl border border-dashed px-5 py-10 text-center"
+          style={{ background: "var(--surface)", borderColor: "var(--line)" }}
+        >
+          <div
+            className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
+            style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
+          >
+            <Search className="h-6 w-6" />
           </div>
-        ) : (
-          filtered.map((receipt) => {
-            const statusStyle = {
-              paid: "bg-zinc-100 text-zinc-800 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-750",
-              pending: "bg-zinc-50 text-zinc-600 border-zinc-200 dark:bg-zinc-900/50 dark:text-zinc-400 dark:border-zinc-800",
-              overdue: "bg-red-50 text-red-700 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30"
-            }[receipt.paymentStatus];
-
-            return (
-              <div
-                key={receipt.receiptId}
-                className="flex flex-col md:flex-row items-start md:items-center justify-between p-3 sm:p-4 bg-white dark:bg-zinc-900/50 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition shadow-sm gap-3 sm:gap-4"
-              >
-                {/* Info */}
-                <div className="flex items-start gap-3.5">
-                  <div className="p-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-xl shrink-0">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-bold text-zinc-900 dark:text-white truncate">{receipt.customerName}</h4>
-                      <span className={`inline-block px-2 py-0.5 rounded border text-[9px] uppercase font-bold tracking-wider shrink-0 ${statusStyle}`}>
-                        {receipt.paymentStatus}
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-500 font-mono mt-0.5 truncate">{receipt.receiptNumber}</p>
-                    <p className="text-[10px] text-zinc-400 mt-1 truncate">Issued: {formatDate(receipt.issueDate)} • {receipt.paymentMethod}</p>
-                  </div>
+          <p className="mt-4 text-[14px] font-bold" style={{ color: "var(--ink)" }}>No receipts found</p>
+          <p className="mx-auto mt-1 max-w-[260px] text-[12px] leading-relaxed" style={{ color: "var(--muted)" }}>
+            Try a different search or status, or create your first receipt.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((receipt) => (
+            <article
+              key={receipt.receiptId || receipt.receiptNumber}
+              className="rounded-2xl border p-4"
+              style={{ background: "var(--surface)", borderColor: "var(--line)" }}
+            >
+              {/* Customer row */}
+              <div className="flex items-start gap-3">
+                <div
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+                  style={{ background: "var(--canvas)", color: "var(--muted)" }}
+                >
+                  <FileText className="h-5 w-5" />
                 </div>
-
-                {/* Pricing & Quick Controls */}
-                <div className="flex items-center justify-between md:justify-end w-full md:w-auto gap-3 sm:gap-6 border-t md:border-t-0 border-zinc-50 dark:border-zinc-800/50 pt-3 md:pt-0 flex-wrap">
-                  <div className="md:text-right">
-                    <p className="text-sm font-extrabold text-zinc-900 dark:text-white">{formatCurrency(receipt.total, currencySymbol)}</p>
-                    <p className="text-[10px] text-zinc-400 mt-0.5">{receipt.items.length} items</p>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <h4 className="min-w-0 truncate text-[14px] font-bold" style={{ color: "var(--ink)" }}>
+                      {receipt.customerName || "Walk-in customer"}
+                    </h4>
+                    <span
+                      className="shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider"
+                      style={statusStyle(receipt.paymentStatus)}
+                    >
+                      {receipt.paymentStatus}
+                    </span>
                   </div>
-
-                  {/* Actions Row */}
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => onSelect(receipt)}
-                      className="p-2 text-zinc-500 hover:text-zinc-900 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-800/40 dark:hover:bg-zinc-800 rounded-xl transition"
-                      title="Preview Receipt"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
-                    
-                    <button
-                      onClick={() => onEdit(receipt)}
-                      className="p-2 text-zinc-500 hover:text-zinc-900 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-800/40 dark:hover:bg-zinc-800 rounded-xl transition"
-                      title="Edit Receipt"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      onClick={() => onDuplicate(receipt)}
-                      className="p-2 text-zinc-500 hover:text-zinc-900 bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-800/40 dark:hover:bg-zinc-800 rounded-xl transition"
-                      title="Duplicate Receipt"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      onClick={() => receipt.receiptId && onDelete(receipt.receiptId)}
-                      className="p-2 text-slate-400 hover:text-red-500 bg-slate-50 hover:bg-red-50 dark:bg-slate-800/40 dark:hover:bg-red-950/20 rounded-xl transition"
-                      title="Delete Receipt"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <p className="mt-0.5 truncate font-mono text-[11px]" style={{ color: "var(--muted)" }}>
+                    {receipt.receiptNumber}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px]" style={{ color: "var(--muted)" }}>
+                    Issued {formatDate(receipt.issueDate)} • {receipt.paymentMethod}
+                  </p>
                 </div>
               </div>
-            );
-          })
-        )}
-      </div>
+
+              <Divider className="my-3.5" />
+
+              {/* Amount + actions */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 shrink-0">
+                  <p className="whitespace-nowrap font-mono text-[15px] font-extrabold" style={{ color: "var(--ink)" }}>
+                    {formatCurrency(receipt.total, currencySymbol)}
+                  </p>
+                  <p className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
+                    {receipt.items.length} {receipt.items.length === 1 ? "item" : "items"}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelect(receipt)}
+                    aria-label={`Preview receipt for ${receipt.customerName}`}
+                    title="Preview"
+                    className={actionBtn}
+                    style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--muted)" }}
+                  >
+                    <Eye className="h-4.5 w-4.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(receipt)}
+                    aria-label={`Edit receipt for ${receipt.customerName}`}
+                    title="Edit"
+                    className={actionBtn}
+                    style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--muted)" }}
+                  >
+                    <Edit2 className="h-4.5 w-4.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDuplicate(receipt)}
+                    aria-label={`Duplicate receipt for ${receipt.customerName}`}
+                    title="Duplicate"
+                    className={actionBtn}
+                    style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--muted)" }}
+                  >
+                    <Copy className="h-4.5 w-4.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => receipt.receiptId && onDelete(receipt.receiptId)}
+                    aria-label={`Delete receipt for ${receipt.customerName}`}
+                    title="Delete"
+                    className={actionBtn}
+                    style={{ background: "#fff1f2", borderColor: "#fecdd3", color: "#e11d48" }}
+                  >
+                    <Trash2 className="h-4.5 w-4.5" />
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
