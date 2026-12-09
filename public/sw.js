@@ -2,7 +2,7 @@
    Strategy: navigations are network-first (fresh shell online, cached shell
    offline), static assets are cache-first, and API calls are never cached.
    Bump CACHE when this file's logic changes. */
-const CACHE = 'billflow-v2';
+const CACHE = 'billflow-v3';
 const CORE = [
   '/',
   '/index.html',

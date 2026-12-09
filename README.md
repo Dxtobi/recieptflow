@@ -1,6 +1,6 @@
 # BillFlow
 
-Create and share professional receipts in seconds. Free receipt generator for small businesses, freelancers, online vendors, and WhatsApp sellers.
+Create and share professional receipts in seconds. Free receipt and invoice generator for businesses of every size — solo sellers, freelancers, online vendors, WhatsApp sellers, and growing teams.
 
 ## Features
 
