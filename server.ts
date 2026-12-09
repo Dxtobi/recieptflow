@@ -516,6 +516,11 @@ async function startServer() {
   }
 
   const publicPath = path.join(process.cwd(), "public");
+  // The service worker must revalidate on every load so updates roll out fast.
+  app.use("/sw.js", (req, res, next) => {
+    res.setHeader("Cache-Control", "no-cache");
+    next();
+  });
   app.use(express.static(publicPath));
 
   const distPath = path.join(process.cwd(), "dist");

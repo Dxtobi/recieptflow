@@ -6,6 +6,7 @@ import { formatCurrency, formatDate, generateReceiptNumber } from "./utils";
 import ReceiptForm from "./components/ReceiptForm";
 import QuickReceiptForm from "./components/QuickReceiptForm";
 import Divider from "./components/Divider";
+import InstallBanner, { usePWAInstall } from "./components/InstallPrompt";
 import ReceiptPreview from "./components/ReceiptPreview";
 import Dashboard from "./components/Dashboard";
 import HistoryList from "./components/HistoryList";
@@ -301,6 +302,8 @@ function MoreView({
   onAuth,
   onLogout,
   onReplay,
+  canInstallApp,
+  onInstallApp,
 }: {
   isRegisteredUser: boolean;
   email: string;
@@ -311,6 +314,8 @@ function MoreView({
   onAuth: () => void;
   onLogout: () => void;
   onReplay: () => void;
+  canInstallApp?: boolean;
+  onInstallApp?: () => void;
 }) {
   type Row = { label: string; hint: string; icon: React.ComponentType<{ className?: string }>; tab?: Tab; action?: () => void };
   const manageRows: Row[] = [
@@ -322,6 +327,7 @@ function MoreView({
   const helpRows: Row[] = [
     { label: "How it works", hint: "Replay the quick guide", icon: CircleHelp, action: onGuide },
     { label: "Replay welcome", hint: "See the introduction again", icon: ReceiptText, action: onReplay },
+    ...(canInstallApp ? [{ label: "Install app", hint: "Add BillFlow to your home screen", icon: Download, action: onInstallApp }] : []),
   ];
 
   const renderRow = (r: Row, i: number) => {
@@ -398,6 +404,7 @@ function MoreView({
 
 function AppContent() {
   const store = useAppStore();
+  const pwa = usePWAInstall();
 
   const [appState, setAppState] = useState<AppState>("welcome");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
@@ -857,6 +864,8 @@ function AppContent() {
                 onAuth={() => { setAuthMode("login"); setAppState("auth"); }}
                 onLogout={handleLogout}
                 onReplay={() => setAppState("welcome")}
+                canInstallApp={pwa.available}
+                onInstallApp={() => void pwa.triggerInstall()}
               />
             )}
 
@@ -918,6 +927,14 @@ function AppContent() {
               })}
             </div>
           </nav>
+        </div>
+      )}
+
+      {appState === "workspace" && !previewReceipt && (
+        <div className="pointer-events-none absolute inset-x-4 bottom-[84px] z-40">
+          <div className="pointer-events-auto">
+            <InstallBanner pwa={pwa} />
+          </div>
         </div>
       )}
 
