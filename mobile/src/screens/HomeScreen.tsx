@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
   ArrowRight,
@@ -35,9 +35,12 @@ export default function HomeScreen() {
     <SafeAreaView className="flex-1 bg-zinc-50 dark:bg-zinc-950" edges={["top"]}>
       <View className="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
         <View className="flex-row items-center gap-3 flex-1">
-          <View className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950 items-center justify-center">
-            <FileText size={20} color="#4f46e5" />
-          </View>
+          <Image
+            source={require("../../assets/logo.png")}
+            className="w-10 h-10 rounded-[12px]"
+            resizeMode="cover"
+            accessibilityLabel="BillFlow logo"
+          />
           <View className="flex-1">
             <Text className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">BillFlow</Text>
             <Text className="text-[14px] font-extrabold text-zinc-900 dark:text-white" numberOfLines={1}>{businessName}</Text>

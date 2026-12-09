@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BillFlow logo">
+  <title>BillFlow</title>
+  <rect width="512" height="512" rx="112" fill="#000000"/>
+  <text x="256" y="392" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="430" font-weight="bold" fill="#2b2b2b">B</text>
+  <text x="238" y="368" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="300" font-style="italic" fill="#ffffff">f</text>
+</svg>

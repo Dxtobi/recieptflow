@@ -115,9 +115,7 @@ function AuthScreen({
         <ArrowLeft className="h-4 w-4" /> Back
       </button>
 
-      <div className="mx-auto mt-6 flex h-14 w-14 items-center justify-center rounded-2xl shadow-[0_12px_26px_-14px_rgba(79,70,229,0.9)]" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
-        {isLogin ? <Lock className="h-6 w-6" /> : <FileText className="h-6 w-6" />}
-      </div>
+      <img src="/logo.png" alt="BillFlow logo" className="mx-auto mt-6 h-14 w-14 rounded-2xl object-cover shadow-[0_12px_26px_-14px_rgba(0,0,0,0.6)]" />
       <h1 className="mt-6 text-center text-[28px] font-extrabold tracking-[-0.045em]" style={{ color: "var(--ink)" }}>
         {isLogin ? "Welcome back" : "Create your account"}
       </h1>
@@ -750,9 +748,7 @@ function AppContent() {
           <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
             {activeTab === "home" ? (
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-                  <FileText className="h-5 w-5" />
-                </div>
+                <img src="/logo.png" alt="BillFlow logo" className="h-10 w-10 shrink-0 rounded-[12px] object-cover" />
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>BillFlow</p>
                   <p className="truncate text-[14px] font-extrabold" style={{ color: "var(--ink)" }}>{store.businessProfile.name || "My Business"}</p>

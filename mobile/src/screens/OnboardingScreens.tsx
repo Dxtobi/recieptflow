@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ArrowRight,
@@ -120,9 +120,12 @@ export function WelcomeScreen({
       <ScrollView contentContainerClassName="grow px-7 pb-6 pt-6" keyboardShouldPersistTaps="handled">
         <View className="flex-row items-start justify-between">
           <View className="flex-row items-center gap-3">
-            <View className="w-12 h-12 rounded-2xl bg-indigo-600 items-center justify-center">
-              <FileText size={24} color="#ffffff" strokeWidth={2.2} />
-            </View>
+            <Image
+              source={require("../../assets/logo.png")}
+              className="w-12 h-12 rounded-2xl"
+              resizeMode="cover"
+              accessibilityLabel="BillFlow logo"
+            />
             <View>
               <Text className="text-[17px] font-extrabold tracking-tight text-zinc-900 dark:text-white">BillFlow</Text>
               <Text className="text-[11px] text-zinc-500">Receipts, made simple</Text>

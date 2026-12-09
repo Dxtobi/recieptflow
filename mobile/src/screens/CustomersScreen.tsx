@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, ScrollView, TextInput, Alert } from "react-native";
 import { Search, UserPlus, Phone, Mail, MapPin, Users } from "lucide-react-native";
-import { Screen, Btn, Field, EmptyState, Card } from "../components/ui";
+import { Screen, Btn, Field, EmptyState, Card, Divider } from "../components/ui";
 import { useAppStore } from "../store";
 
 export default function CustomersScreen() {
@@ -51,22 +51,22 @@ export default function CustomersScreen() {
           </View>
         ) : null}
 
-        <View className="flex-row gap-2">
-          <View className="flex-1 relative">
-            <View className="absolute left-3 top-3 z-10">
-              <Search size={15} color="#a1a1aa" />
+        <View>
+          <View className="relative">
+            <View className="absolute left-3.5 top-0 bottom-0 justify-center z-10">
+              <Search size={16} color="#a1a1aa" />
             </View>
             <TextInput
-              placeholder="Search customer by name, email, tel..."
+              placeholder="Search customer name, email or phone"
               placeholderTextColor="#a1a1aa"
               value={search}
               onChangeText={setSearch}
-              className="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100"
+              className="w-full h-12 pl-11 pr-4 text-[15px] bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100"
             />
           </View>
-          <Btn onPress={() => setShowAddForm(!showAddForm)} className="px-3">
-            <UserPlus size={16} color="#fafafa" />
-            <Text className="text-[10px] font-bold text-white dark:text-zinc-950 ml-1">Add</Text>
+          <Btn onPress={() => setShowAddForm(!showAddForm)} className="mt-2.5 h-12 w-full">
+            <UserPlus size={17} color="#ffffff" />
+            <Text className="text-[14px] font-bold text-white ml-1">Add customer</Text>
           </Btn>
         </View>
 
@@ -82,7 +82,7 @@ export default function CustomersScreen() {
                 <Text className="text-xs text-zinc-700 dark:text-zinc-300">Cancel</Text>
               </Btn>
               <Btn loading={loading} onPress={handleSubmit}>
-                <Text className="text-xs font-bold text-white dark:text-zinc-950">Save Customer</Text>
+                <Text className="text-xs font-bold text-white">Save Customer</Text>
               </Btn>
             </View>
           </Card>
@@ -113,7 +113,8 @@ export default function CustomersScreen() {
                 </View>
               </View>
 
-              <View className="space-y-1 pt-2 border-t border-zinc-100 dark:border-zinc-800/60">
+              <Divider className="my-3" />
+              <View className="space-y-1.5">
                 {cust.phone ? (
                   <View className="flex-row items-center gap-2">
                     <Phone size={12} color="#a1a1aa" />

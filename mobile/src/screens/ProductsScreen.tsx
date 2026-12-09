@@ -48,22 +48,22 @@ export default function ProductsScreen() {
           </View>
         ) : null}
 
-        <View className="flex-row gap-2">
-          <View className="flex-1 relative">
-            <View className="absolute left-3 top-3 z-10">
-              <Search size={15} color="#a1a1aa" />
+        <View>
+          <View className="relative">
+            <View className="absolute left-3.5 top-0 bottom-0 justify-center z-10">
+              <Search size={16} color="#a1a1aa" />
             </View>
             <TextInput
-              placeholder="Search products by name, SKU..."
+              placeholder="Search product name or SKU"
               placeholderTextColor="#a1a1aa"
               value={search}
               onChangeText={setSearch}
-              className="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100"
+              className="w-full h-12 pl-11 pr-4 text-[15px] bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100"
             />
           </View>
-          <Btn onPress={() => setShowAddForm(!showAddForm)} className="px-3">
-            <Plus size={16} color="#fafafa" />
-            <Text className="text-[10px] font-bold text-white dark:text-zinc-950 ml-1">Add</Text>
+          <Btn onPress={() => setShowAddForm(!showAddForm)} className="mt-2.5 h-12 w-full">
+            <Plus size={17} color="#ffffff" />
+            <Text className="text-[14px] font-bold text-white ml-1">Add product / service</Text>
           </Btn>
         </View>
 
@@ -84,7 +84,7 @@ export default function ProductsScreen() {
                 <Text className="text-xs text-zinc-700 dark:text-zinc-300">Cancel</Text>
               </Btn>
               <Btn loading={loading} onPress={handleSubmit}>
-                <Text className="text-xs font-bold text-white dark:text-zinc-950">Save Product</Text>
+                <Text className="text-xs font-bold text-white">Save Product</Text>
               </Btn>
             </View>
           </Card>

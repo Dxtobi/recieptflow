@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Product } from "../types";
 import { formatCurrency } from "../utils";
-import { Plus, Search, ShieldAlert, ShoppingBag, DollarSign, Tag } from "lucide-react";
+import { Plus, Search, ShoppingBag, Tag } from "lucide-react";
 
 interface ProductManagerProps {
   products: Product[];
@@ -9,6 +9,12 @@ interface ProductManagerProps {
   currencySymbol: string;
   isRegisteredUser: boolean;
 }
+
+const inputStyle = {
+  background: "var(--canvas)",
+  borderColor: "var(--line)",
+  color: "var(--ink)",
+} as const;
 
 export default function ProductManager({
   products,
@@ -42,137 +48,138 @@ export default function ProductManager({
     }
   };
 
-  const filtered = products.filter(p => 
-    p.name.toLowerCase().includes(search.toLowerCase()) || 
+  const filtered = products.filter(p =>
+    p.name.toLowerCase().includes(search.toLowerCase()) ||
     (p.sku && p.sku.toLowerCase().includes(search.toLowerCase()))
   );
 
+  const inputClass = "tap-target w-full rounded-xl border px-4 text-[15px] outline-none";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 pb-2">
       {isGuest && (
-        <div className="p-4 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-600 dark:text-zinc-400">
+        <div
+          className="rounded-2xl border p-4 text-[12px] leading-relaxed"
+          style={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--muted)" }}
+        >
           Your products and services are saved locally in your browser. Sign in to sync across devices.
         </div>
       )}
-      
-      {/* Header controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-3 w-4 h-4 text-zinc-400" />
+
+      {/* Search + add */}
+      <div className="space-y-2.5">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2"
+            style={{ color: "var(--muted)" }}
+          />
           <input
             type="text"
-            placeholder="Search products by name, SKU..."
+            placeholder="Search product name or SKU"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-400"
+            className="tap-target w-full rounded-xl border pl-11 pr-4 text-[15px] outline-none"
+            style={inputStyle}
           />
         </div>
-
         <button
+          type="button"
           onClick={() => setShowAddForm(!showAddForm)}
-          className="flex items-center justify-center gap-1.5 px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 text-xs font-bold rounded-xl transition shadow-sm"
+          className="tap-target flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[14px] font-bold transition active:scale-[0.98]"
+          style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
         >
-          <Plus className="w-4 h-4" /> Add Product / Service
+          <Plus className="h-4.5 w-4.5" /> Add product / service
         </button>
       </div>
 
-      {/* Add Product Form */}
+      {/* Add form */}
       {showAddForm && (
-        <form onSubmit={handleSubmit} className="bg-white dark:bg-zinc-900/50 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4">
-          <h4 className="font-bold text-sm text-zinc-900 dark:text-white">Create Product Card</h4>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-zinc-500 mb-0.5">Product / Service Name *</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Consulting Hours"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-zinc-500 mb-0.5">Unit Price ({currencySymbol}) *</label>
-              <input
-                type="number"
-                required
-                min="0"
-                step="0.01"
-                placeholder="0.00"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-zinc-500 mb-0.5">SKU / Code</label>
-              <input
-                type="text"
-                placeholder="e.g. CONSULT-01"
-                value={sku}
-                onChange={(e) => setSku(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400"
-              />
-            </div>
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-4 rounded-2xl border p-5"
+          style={{ background: "var(--surface)", borderColor: "var(--line)" }}
+        >
+          <h4 className="text-[15px] font-extrabold" style={{ color: "var(--ink)" }}>New product</h4>
+          <div>
+            <label htmlFor="prod-name" className="text-[12px] font-bold" style={{ color: "var(--muted)" }}>Product / service name *</label>
+            <input id="prod-name" required type="text" placeholder="e.g. Consulting hours" value={name} onChange={(e) => setName(e.target.value)} className={`${inputClass} mt-2`} style={inputStyle} />
           </div>
-
-          <div className="flex items-center justify-end gap-2 border-t border-zinc-200 dark:border-zinc-800/60 pt-3">
+          <div>
+            <label htmlFor="prod-price" className="text-[12px] font-bold" style={{ color: "var(--muted)" }}>Unit price ({currencySymbol}) *</label>
+            <input id="prod-price" required type="text" inputMode="decimal" placeholder="0.00" value={price} onChange={(e) => setPrice(e.target.value)} className={`${inputClass} mt-2 font-mono`} style={inputStyle} />
+          </div>
+          <div>
+            <label htmlFor="prod-sku" className="text-[12px] font-bold" style={{ color: "var(--muted)" }}>SKU / code <span className="font-normal">(optional)</span></label>
+            <input id="prod-sku" type="text" placeholder="e.g. CONSULT-01" value={sku} onChange={(e) => setSku(e.target.value)} className={`${inputClass} mt-2`} style={inputStyle} />
+          </div>
+          <div className="flex gap-2 pt-1">
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="px-3 py-1.5 text-xs text-zinc-500 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 rounded-lg transition"
+              className="tap-target flex-1 rounded-2xl border py-3 text-[13px] font-bold"
+              style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--ink)" }}
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-1.5 text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 rounded-lg transition disabled:opacity-50"
+              className="tap-target flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-3 text-[13px] font-bold disabled:opacity-50"
+              style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
             >
-              {loading ? "Saving..." : "Save Product"}
+              <Plus className="h-4 w-4" /> {loading ? "Saving…" : "Save product"}
             </button>
           </div>
         </form>
       )}
 
-      {/* Products Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filtered.length === 0 ? (
-          <div className="sm:col-span-2 lg:col-span-3 text-center py-12 bg-white dark:bg-zinc-900/50 rounded-2xl border border-zinc-200 dark:border-zinc-800">
-            <ShoppingBag className="w-8 h-8 text-zinc-300 mx-auto mb-2" />
-            <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">No Products Added</p>
-            <p className="text-xs text-zinc-500 mt-1">Get started by clicking 'Add Product / Service'.</p>
+      {/* Product list */}
+      {filtered.length === 0 ? (
+        <div
+          className="rounded-2xl border border-dashed px-5 py-10 text-center"
+          style={{ background: "var(--surface)", borderColor: "var(--line)" }}
+        >
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
+            <ShoppingBag className="h-6 w-6" />
           </div>
-        ) : (
-          filtered.map((prod) => (
-            <div
+          <p className="mt-4 text-[14px] font-bold" style={{ color: "var(--ink)" }}>No products yet</p>
+          <p className="mx-auto mt-1 max-w-[260px] text-[12px] leading-relaxed" style={{ color: "var(--muted)" }}>
+            Tap “Add product” to build your price list — items fill in automatically when you create receipts.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((prod) => (
+            <article
               key={prod.productId}
-              className="bg-white dark:bg-zinc-900/50 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-350 dark:hover:border-zinc-700 transition space-y-3 shadow-sm flex items-center justify-between"
+              className="flex items-center gap-3 rounded-2xl border p-4"
+              style={{ background: "var(--surface)", borderColor: "var(--line)" }}
             >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-lg flex items-center justify-center">
-                  <ShoppingBag className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white truncate max-w-[130px]" title={prod.name}>{prod.name}</h4>
-                  {prod.sku && (
-                    <p className="text-[9px] text-zinc-400 flex items-center gap-0.5">
-                      <Tag className="w-2.5 h-2.5" /> SKU: {prod.sku}
-                    </p>
-                  )}
-                </div>
+              <div
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+                style={{ background: "var(--canvas)", color: "var(--muted)" }}
+              >
+                <ShoppingBag className="h-5 w-5" />
               </div>
-
-              <div className="text-right">
-                <p className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100">{formatCurrency(prod.price, currencySymbol)}</p>
-                <p className="text-[9px] text-zinc-400">unit price</p>
+              <div className="min-w-0 flex-1">
+                <h4 className="truncate text-[14px] font-bold" style={{ color: "var(--ink)" }} title={prod.name}>{prod.name}</h4>
+                {prod.sku && (
+                  <p className="flex items-center gap-1 text-[11px]" style={{ color: "var(--muted)" }}>
+                    <Tag className="h-3 w-3 shrink-0" />
+                    <span className="truncate">SKU: {prod.sku}</span>
+                  </p>
+                )}
               </div>
-            </div>
-          ))
-        )}
-      </div>
-
+              <div className="shrink-0 text-right">
+                <p className="whitespace-nowrap font-mono text-[14px] font-extrabold" style={{ color: "var(--ink)" }}>
+                  {formatCurrency(prod.price, currencySymbol)}
+                </p>
+                <p className="text-[10px]" style={{ color: "var(--muted)" }}>unit price</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

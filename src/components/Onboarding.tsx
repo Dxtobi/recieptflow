@@ -134,9 +134,7 @@ export function WelcomeScreen({
     <div className="flex h-full flex-col px-7 pb-8 pt-10">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl shadow-[0_10px_24px_-12px_rgba(79,70,229,0.8)]" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
-            <FileText className="h-6 w-6" strokeWidth={2.2} />
-          </div>
+          <img src="/logo.png" alt="BillFlow logo" className="h-12 w-12 shrink-0 rounded-2xl object-cover shadow-[0_10px_24px_-12px_rgba(0,0,0,0.6)]" />
           <div>
             <p className="text-[17px] font-extrabold leading-tight tracking-[-0.03em]" style={{ color: "var(--ink)" }}>BillFlow</p>
             <p className="text-[11px] font-medium" style={{ color: "var(--muted)" }}>Receipts, made simple</p>
