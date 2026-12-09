@@ -34,6 +34,7 @@ export default function HistoryList({
 }: HistoryListProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [pendingDelete, setPendingDelete] = useState<Receipt | null>(null);
 
   const filtered = receipts.filter((r) => {
     const matchesSearch =
@@ -222,7 +223,7 @@ export default function HistoryList({
                   </button>
                   <button
                     type="button"
-                    onClick={() => receipt.receiptId && onDelete(receipt.receiptId)}
+                    onClick={() => setPendingDelete(receipt)}
                     aria-label={`Delete receipt for ${receipt.customerName}`}
                     title="Delete"
                     className={actionBtn}
@@ -234,6 +235,58 @@ export default function HistoryList({
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {/* Delete confirmation sheet */}
+      {pendingDelete && (
+        <div className="absolute inset-0 z-[70] flex items-end" role="dialog" aria-modal="true" aria-label="Confirm delete receipt">
+          <button
+            type="button"
+            aria-label="Cancel delete"
+            onClick={() => setPendingDelete(null)}
+            className="absolute inset-0 bg-[#0a0a12]/60 backdrop-blur-[2px]"
+          />
+          <div
+            className="relative w-full animate-[sheet_.3s_cubic-bezier(.2,.8,.2,1)] rounded-t-[28px] border-t p-6 pb-8 shadow-[0_-20px_50px_-20px_rgba(0,0,0,0.35)]"
+            style={{ background: "var(--surface)", borderColor: "var(--line)" }}
+          >
+            <div className="mx-auto mb-5 h-1 w-10 rounded-full" style={{ background: "var(--line)" }} />
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <Trash2 className="h-6 w-6" />
+            </div>
+            <h3 className="mt-4 text-[20px] font-extrabold tracking-[-0.035em]" style={{ color: "var(--ink)" }}>
+              Delete this receipt?
+            </h3>
+            <p className="mt-1.5 text-[13px] leading-relaxed" style={{ color: "var(--muted)" }}>
+              <span className="font-bold" style={{ color: "var(--ink)" }}>{pendingDelete.customerName || "Walk-in customer"}</span>
+              {" "}· {formatCurrency(pendingDelete.total, currencySymbol)} · {pendingDelete.receiptNumber}
+            </p>
+            <p className="mt-1 text-[12px]" style={{ color: "var(--muted)" }}>
+              This can't be undone.
+            </p>
+            <div className="mt-6 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="tap-target flex-1 rounded-2xl border py-3.5 text-[14px] font-bold"
+                style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--ink)" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = pendingDelete.receiptId;
+                  setPendingDelete(null);
+                  if (id) onDelete(id);
+                }}
+                className="tap-target flex flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-600 py-3.5 text-[14px] font-bold text-white active:bg-rose-700"
+              >
+                <Trash2 className="h-4.5 w-4.5" /> Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
