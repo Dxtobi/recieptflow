@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useAppStore } from "./store";
 import { ThemeProvider } from "./components/ThemeContext";
 import { Receipt } from "./types";
@@ -25,6 +25,7 @@ import {
 // html2canvas-pro: fork with oklch() support (Tailwind v4 colors), which
 // the original html2canvas cannot parse — it broke PNG export entirely.
 import html2canvas from "html2canvas-pro";
+import { jsPDF } from "jspdf";
 
 import {
   ArrowLeft,
@@ -32,6 +33,7 @@ import {
   CircleHelp,
   Download,
   FileText,
+  ImageDown,
   Home,
   History,
   LayoutDashboard,
@@ -80,6 +82,43 @@ function PhoneShell({ children }: { children: React.ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** Crop a captured receipt canvas to its content (with a small margin),
+ *  so shared images/PDFs are proportional to the receipt instead of
+ *  having large empty borders that shrink everything. */
+function trimCanvasWhitespace(src: HTMLCanvasElement): HTMLCanvasElement {
+  const ctx = src.getContext("2d");
+  if (!ctx) return src;
+  const { width: w, height: h } = src;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
+      const i = (y * w + x) * 4;
+      if (data[i] < 248 || data[i + 1] < 248 || data[i + 2] < 248) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return src;
+  const pad = 28;
+  const sx = Math.max(0, minX - pad);
+  const sy = Math.max(0, minY - pad);
+  const ex = Math.min(w, maxX + pad + 2);
+  const ey = Math.min(h, maxY + pad + 2);
+  const out = document.createElement("canvas");
+  out.width = ex - sx;
+  out.height = ey - sy;
+  const octx = out.getContext("2d");
+  if (!octx) return src;
+  octx.fillStyle = "#ffffff";
+  octx.fillRect(0, 0, out.width, out.height);
+  octx.drawImage(src, sx, sy, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
 }
 
 function AuthScreen({
@@ -416,6 +455,7 @@ function AppContent() {
 
   const [previewReceipt, setPreviewReceipt] = useState<Receipt | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [showShareMenu, setShowShareMenu] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   // Branded loading splash: covers the first paint so there is no
   // unstyled flash while the app boots and the session restores.
@@ -424,6 +464,67 @@ function AppContent() {
   useEffect(() => {
     const t = setTimeout(() => setBooting(false), 1500);
     return () => clearTimeout(t);
+  }, []);
+
+  // Back-button navigation: mirror each screen (welcome/auth/tabs/preview/
+  // guide) into history so Android gesture-back and browser back stay
+  // inside the app instead of exiting the installed PWA.
+  const navSuppress = useRef(false);
+  const navInitialized = useRef(false);
+  const screenKey = previewReceipt
+    ? "preview"
+    : showGuide
+      ? "guide"
+      : appState === "workspace"
+        ? `tab:${activeTab}`
+        : appState;
+
+  useEffect(() => {
+    const state = { bf: screenKey, tab: activeTab, receipt: previewReceipt ?? undefined };
+    if (!navInitialized.current) {
+      navInitialized.current = true;
+      window.history.replaceState(state, "");
+      return;
+    }
+    if (navSuppress.current) {
+      navSuppress.current = false;
+      return;
+    }
+    window.history.pushState(state, "");
+  }, [screenKey, activeTab, previewReceipt]);
+
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const s = e.state as { bf?: string; tab?: Tab; receipt?: Receipt } | null;
+      navSuppress.current = true;
+      if (!s?.bf) {
+        setPreviewReceipt(null);
+        setShowGuide(false);
+        return;
+      }
+      if (s.bf === "preview" && s.receipt) {
+        setAppState("workspace");
+        setActiveTab(s.tab ?? "home");
+        setPreviewReceipt(s.receipt);
+        setShowGuide(false);
+      } else if (s.bf === "guide") {
+        setAppState("workspace");
+        setActiveTab(s.tab ?? "home");
+        setPreviewReceipt(null);
+        setShowGuide(true);
+      } else if (s.bf.startsWith("tab:")) {
+        setAppState("workspace");
+        setActiveTab(s.bf.slice(4) as Tab);
+        setPreviewReceipt(null);
+        setShowGuide(false);
+      } else {
+        setAppState(s.bf as AppState);
+        setPreviewReceipt(null);
+        setShowGuide(false);
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   useEffect(() => {
@@ -636,7 +737,7 @@ function AppContent() {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
     const h = clone.scrollHeight + 16;
     try {
-      return await html2canvas(clone, {
+      const raw = await html2canvas(clone, {
         scale: 2,
         useCORS: true,
         backgroundColor: "#ffffff",
@@ -645,6 +746,7 @@ function AppContent() {
         windowWidth: 600,
         windowHeight: h,
       });
+      return trimCanvasWhitespace(raw);
     } finally {
       document.body.removeChild(clone);
     }
@@ -708,26 +810,47 @@ function AppContent() {
     setTimeout(() => window.print(), 60);
   };
 
-  const shareWhatsAppImage = async () => {
+  const shareWhatsAppImage = async (kind: "image" | "pdf" = "image") => {
     if (!previewReceipt) return;
     setIsExporting(true);
     try {
       const canvas = await captureReceiptCanvas();
       if (!canvas) throw new Error("capture failed");
-      const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-      if (!imageBlob) { setIsExporting(false); return; }
-      const file = new File([imageBlob], `Receipt-${previewReceipt.receiptNumber}.png`, { type: "image/png" });
+
+      let file: File;
+      if (kind === "pdf") {
+        const doc = new jsPDF({ unit: "pt", format: "a4" });
+        const pw = doc.internal.pageSize.getWidth();
+        const ph = doc.internal.pageSize.getHeight();
+        const margin = 36;
+        const availW = pw - margin * 2;
+        const availH = ph - margin * 2;
+        const ratio = canvas.height / canvas.width;
+        let fw = availW;
+        let fh = fw * ratio;
+        if (fh > availH) {
+          fh = availH;
+          fw = fh / ratio;
+        }
+        doc.addImage(canvas.toDataURL("image/jpeg", 0.85), "JPEG", (pw - fw) / 2, margin, fw, fh);
+        file = new File([doc.output("blob")], `Receipt-${previewReceipt.receiptNumber}.pdf`, { type: "application/pdf" });
+      } else {
+        const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!imageBlob) { setIsExporting(false); return; }
+        file = new File([imageBlob], `Receipt-${previewReceipt.receiptNumber}.png`, { type: "image/png" });
+      }
+
       if (navigator.share && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: `Receipt ${previewReceipt.receiptNumber}` });
       } else {
-        // No native file share (e.g. desktop Chrome): download the PNG for
+        // No native file share (e.g. desktop Chrome): download the file for
         // attaching, and open WhatsApp with the full receipt text ready.
-        const url = URL.createObjectURL(imageBlob);
+        const url = URL.createObjectURL(file);
         const itemsText = previewReceipt.items.map((item) => `• ${item.name} (${item.quantity}x)`).join("\n");
         const text = `🧾 *RECEIPT ${previewReceipt.receiptNumber}*\n\n*Billed To:* ${previewReceipt.customerName}\n*Date:* ${previewReceipt.issueDate}\n\n*Items:*\n${itemsText}\n\n*Total:* ${previewReceipt.currency || store.businessProfile.currency}${previewReceipt.total.toFixed(2)}\n\nThank you for doing business with ${store.businessProfile.name || "us"}!`;
         window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
         const link = document.createElement("a");
-        link.download = `Receipt-${previewReceipt.receiptNumber}.png`;
+        link.download = file.name;
         link.href = url;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -1032,6 +1155,52 @@ function AppContent() {
             <ReceiptPreview receipt={previewReceipt} businessProfile={store.businessProfile} isRegisteredUser={isRegisteredUser} printableId="printable-receipt" />
           </div>
 
+          {/* Share chooser: image vs PDF */}
+          {showShareMenu && (
+            <div className="absolute inset-0 z-[65] flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Share receipt">
+              <button type="button" aria-label="Cancel sharing" onClick={() => setShowShareMenu(false)} className="absolute inset-0 bg-[#0a0a12]/50" />
+              <div className="relative mx-3 mb-3 rounded-[24px] border p-3 shadow-2xl" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
+                <p className="px-2 pb-2 text-[12px] font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
+                  Share receipt
+                </p>
+                <button
+                  type="button"
+                  onClick={() => { setShowShareMenu(false); void shareWhatsAppImage("image"); }}
+                  className="tap-target flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition active:bg-[var(--canvas)]"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
+                    <ImageDown className="h-5 w-5" />
+                  </span>
+                  <span>
+                    <span className="block text-[14px] font-bold" style={{ color: "var(--ink)" }}>As image (PNG)</span>
+                    <span className="text-[11px]" style={{ color: "var(--muted)" }}>Best for WhatsApp chats</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowShareMenu(false); void shareWhatsAppImage("pdf"); }}
+                  className="tap-target flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition active:bg-[var(--canvas)]"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
+                    <FileText className="h-5 w-5" />
+                  </span>
+                  <span>
+                    <span className="block text-[14px] font-bold" style={ { color: "var(--ink)" }}>As PDF document</span>
+                    <span className="text-[11px]" style={{ color: "var(--muted)" }}>Print-ready A4 file</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowShareMenu(false)}
+                  className="tap-target mt-1 w-full rounded-2xl py-3 text-[13px] font-bold"
+                  style={{ color: "var(--muted)" }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="shrink-0 space-y-2 border-t p-3" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
             <div className="flex gap-2">
               <button type="button" onClick={triggerPrint} className="tap-target flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-[13px] font-bold" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
@@ -1041,7 +1210,7 @@ function AppContent() {
                 {isExporting ? <Loader className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Save PNG
               </button>
             </div>
-            <button type="button" onClick={shareWhatsAppImage} disabled={isExporting} className="tap-target flex w-full items-center justify-center gap-2 rounded-2xl border py-3.5 text-[13px] font-bold disabled:opacity-50" style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--ink)" }}>
+            <button type="button" onClick={() => setShowShareMenu(true)} disabled={isExporting} className="tap-target flex w-full items-center justify-center gap-2 rounded-2xl border py-3.5 text-[13px] font-bold disabled:opacity-50" style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--ink)" }}>
               <Share2 className="h-4 w-4" /> Share on WhatsApp
             </button>
           </div>

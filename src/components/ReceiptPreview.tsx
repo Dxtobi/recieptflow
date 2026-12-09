@@ -294,7 +294,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
 
         {/* Customer and Payment Summary */}
         <div className="grid grid-cols-2 gap-4 my-6">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-xs uppercase font-bold text-gray-400 mb-2">Billed To</h3>
             <p className="text-sm font-bold text-gray-800">{customerName || "Walk-in Customer"}</p>
             <div className="text-xs text-gray-500 mt-1 space-y-1">
@@ -304,17 +304,14 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
             </div>
           </div>
 
-          <div className="md:text-right flex flex-col md:items-end justify-between">
-            <div>
-              <h3 className="text-xs uppercase font-bold text-gray-400 mb-2">Payment Details</h3>
-              <p className="text-xs font-medium text-gray-700">Method: <span className="font-bold">{paymentMethod}</span></p>
-              {businessProfile.bankDetails && (
-                <p className="text-[10px] text-gray-500 max-w-xs mt-1 italic whitespace-pre-line leading-tight">
-                  {businessProfile.bankDetails}
-                </p>
-              )}
-            </div>
-
+          <div className="text-right">
+            <h3 className="text-xs uppercase font-bold text-gray-400 mb-2">Payment Details</h3>
+            <p className="text-xs font-medium text-gray-700">Method: <span className="font-bold">{paymentMethod}</span></p>
+            {businessProfile.bankDetails && (
+              <p className="ml-auto mt-1 max-w-xs whitespace-pre-line text-[10px] italic leading-tight text-gray-500">
+                {businessProfile.bankDetails}
+              </p>
+            )}
             <div className="mt-3">
               <span className={`inline-flex items-center px-2.5 py-1 rounded border text-xs font-medium uppercase tracking-wider ${statusColors[paymentStatus]}`}>
                 <span className="w-1.5 h-1.5 rounded-full mr-1.5 bg-current"></span>
