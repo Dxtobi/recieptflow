@@ -726,10 +726,14 @@ function AppContent() {
     await new Promise((r) => setTimeout(r, 300));
     const clone = target.cloneNode(true) as HTMLElement;
     clone.removeAttribute("id");
+    // Capture at the exact on-screen (mobile) width so the export keeps
+    // the same proportions/layout as the preview — not a stretched
+    // desktop/A4 layout. Scale 3x keeps it crisp for sharing/printing.
+    const captureW = Math.round(target.getBoundingClientRect().width) || 400;
     clone.style.position = "fixed";
     clone.style.left = "-9999px";
     clone.style.top = "0";
-    clone.style.width = "600px";
+    clone.style.width = `${captureW}px`;
     clone.style.maxWidth = "none";
     clone.style.overflow = "visible";
     clone.style.aspectRatio = "auto";
@@ -738,12 +742,12 @@ function AppContent() {
     const h = clone.scrollHeight + 16;
     try {
       const raw = await html2canvas(clone, {
-        scale: 2,
+        scale: 3,
         useCORS: true,
         backgroundColor: "#ffffff",
-        width: 600,
+        width: captureW,
         height: h,
-        windowWidth: 600,
+        windowWidth: captureW,
         windowHeight: h,
       });
       return trimCanvasWhitespace(raw);
@@ -819,20 +823,17 @@ function AppContent() {
 
       let file: File;
       if (kind === "pdf") {
-        const doc = new jsPDF({ unit: "pt", format: "a4" });
-        const pw = doc.internal.pageSize.getWidth();
-        const ph = doc.internal.pageSize.getHeight();
-        const margin = 36;
-        const availW = pw - margin * 2;
-        const availH = ph - margin * 2;
-        const ratio = canvas.height / canvas.width;
-        let fw = availW;
-        let fh = fw * ratio;
-        if (fh > availH) {
-          fh = availH;
-          fw = fh / ratio;
-        }
-        doc.addImage(canvas.toDataURL("image/jpeg", 0.85), "JPEG", (pw - fw) / 2, margin, fw, fh);
+        // Page sized to the receipt itself (mobile proportions), not A4:
+        // the document looks like the on-screen receipt at full bleed.
+        const cssW = canvas.width / 3;
+        const cssH = canvas.height / 3;
+        const margin = 12;
+        const doc = new jsPDF({
+          unit: "pt",
+          format: [cssW + margin * 2, cssH + margin * 2],
+          orientation: cssH > cssW ? "portrait" : "landscape",
+        });
+        doc.addImage(canvas.toDataURL("image/jpeg", 0.85), "JPEG", margin, margin, cssW, cssH);
         file = new File([doc.output("blob")], `Receipt-${previewReceipt.receiptNumber}.pdf`, { type: "application/pdf" });
       } else {
         const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
