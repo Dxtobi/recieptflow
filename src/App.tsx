@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useAppStore } from "./store";
 import { ThemeProvider } from "./components/ThemeContext";
-import { Receipt } from "./types";
+import { BusinessProfile, Receipt } from "./types";
 import { formatCurrency, formatDate, generateReceiptNumber } from "./utils";
 import ReceiptForm from "./components/ReceiptForm";
 import QuickReceiptForm from "./components/QuickReceiptForm";
@@ -25,7 +25,9 @@ import {
 // html2canvas-pro: fork with oklch() support (Tailwind v4 colors), which
 // the original html2canvas cannot parse — it broke PNG export entirely.
 import html2canvas from "html2canvas-pro";
+import { toPng } from "html-to-image";
 import { jsPDF } from "jspdf";
+import QRCodeLib from "qrcode";
 
 import {
   ArrowLeft,
@@ -119,6 +121,321 @@ function trimCanvasWhitespace(src: HTMLCanvasElement): HTMLCanvasElement {
   octx.fillRect(0, 0, out.width, out.height);
   octx.drawImage(src, sx, sy, out.width, out.height, 0, 0, out.width, out.height);
   return out;
+}
+
+function arrayBufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/** Downscale an embedded raster (business logo) for the PDF so file
+ *  sizes stay sane when sharing via WhatsApp. */
+async function shrinkImageForPdf(src: string): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = reject;
+    i.src = src;
+  });
+  const max = 256;
+  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return src;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+async function imageDims(src: string): Promise<{ w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+/**
+ * Build a real text-based A4 PDF of the receipt (selectable text, crisp
+ * at any zoom) instead of embedding a raster screenshot of the preview.
+ */
+async function buildReceiptPdf(receipt: Receipt, profile: BusinessProfile): Promise<Blob> {
+  const sym = receipt.currency || profile.currency || "₦";
+  const code =
+    ({ "₦": "NGN", $: "USD", "€": "EUR", "£": "GBP", "₹": "INR", "¥": "JPY" } as Record<string, string>)[sym] || sym;
+  const qrData = `BILLFLOW ${receipt.receiptNumber} TOTAL ${code}${(Number(receipt.total) || 0).toFixed(2)} DATE ${receipt.issueDate} STATUS ${receipt.paymentStatus.toUpperCase()}`;
+  const qrUrl = await QRCodeLib.toDataURL(qrData, { width: 240, margin: 4, errorCorrectionLevel: "M" }).catch(() => "");
+
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 48;
+  const CW = W - M * 2;
+  const thermal = receipt.templateStyle === "thermal";
+  let fontName = thermal ? "courier" : "helvetica";
+  try {
+    // jsPDF's built-in fonts cannot encode ₦/₹; embed subsetted Noto Sans
+    // (Latin + ₦/₹/€) so amounts render correctly at any zoom.
+    const [regBuf, boldBuf] = await Promise.all([
+      fetch("/fonts/noto-sans-regular.ttf").then((r) => { if (!r.ok) throw new Error("font fetch"); return r.arrayBuffer(); }),
+      fetch("/fonts/noto-sans-bold.ttf").then((r) => { if (!r.ok) throw new Error("font fetch"); return r.arrayBuffer(); }),
+    ]);
+    doc.addFileToVFS("NotoSans-Regular.ttf", arrayBufferToBase64(regBuf));
+    doc.addFileToVFS("NotoSans-Bold.ttf", arrayBufferToBase64(boldBuf));
+    doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
+    doc.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
+    fontName = "NotoSans";
+  } catch {
+    /* fall back to built-in fonts (currency symbols may be limited) */
+  }
+  const INK: [number, number, number] = [17, 24, 39];
+  const GRAY: [number, number, number] = [107, 114, 128];
+  const money = (n: number) => formatCurrency(n, sym);
+
+  const accent: [number, number, number] | null =
+    receipt.templateStyle === "classic"
+      ? [217, 119, 6]
+      : receipt.templateStyle === "modern"
+        ? [79, 70, 229]
+        : null;
+  if (accent && receipt.templateStyle === "classic") {
+    doc.setFillColor(...accent);
+    doc.rect(0, 0, W, 6, "F");
+  }
+  if (accent && receipt.templateStyle === "modern") {
+    doc.setFillColor(...accent);
+    doc.rect(0, 0, 8, H, "F");
+  }
+
+  let y = 56;
+  // Business logo + name
+  let nameX = M;
+  if (profile.logo) {
+    try {
+      const dims = await imageDims(profile.logo);
+      const lh = 44;
+      const lw = Math.min(160, (lh * dims.w) / Math.max(1, dims.h));
+      const logoSrc = await shrinkImageForPdf(profile.logo).catch(() => profile.logo);
+      doc.addImage(logoSrc, "JPEG", M, y - 30, lw, lh);
+      nameX = M + lw + 12;
+    } catch {
+      /* logo unreadable: continue without it */
+    }
+  }
+  doc.setFont(fontName, "bold");
+  doc.setTextColor(...INK);
+  doc.setFontSize(20);
+  doc.text((profile.name || "BILLFLOW GUEST").toUpperCase(), nameX, y + 8, { maxWidth: CW - (nameX - M) - 170 });
+  doc.setFont(fontName, "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(...GRAY);
+  const contactLines = [
+    profile.phone ? `Tel: ${profile.phone}` : "",
+    profile.email ? `Email: ${profile.email}` : "",
+    profile.website ? `Web: ${profile.website}` : "",
+  ].filter(Boolean);
+  let cy = y + 26;
+  contactLines.forEach((line) => {
+    doc.text(line, nameX, cy, { maxWidth: 260 });
+    cy += 14;
+  });
+  if (profile.address) {
+    doc.splitTextToSize(profile.address, 260).forEach((line: string) => {
+      doc.text(line, nameX, cy, { maxWidth: 260 });
+      cy += 14;
+    });
+  }
+
+  // Header right block
+  doc.setFont(fontName, "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(...INK);
+  doc.text("RECEIPT", W - M, y - 6, { align: "right" });
+  doc.setFont(fontName, "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(...GRAY);
+  doc.text(`No: ${receipt.receiptNumber}`, W - M, y + 10, { align: "right" });
+  doc.text(`Date: ${formatDate(receipt.issueDate)}`, W - M, y + 24, { align: "right" });
+  if (receipt.dueDate) {
+    doc.setTextColor(225, 29, 72);
+    doc.text(`Due: ${formatDate(receipt.dueDate)}`, W - M, y + 38, { align: "right" });
+    doc.setTextColor(...GRAY);
+  }
+
+  y = Math.max(cy, y + 44) + 16;
+  doc.setDrawColor(226, 232, 240);
+  doc.line(M, y, W - M, y);
+  y += 26;
+
+  // Billed To (left) / Payment Details (right, even alignment)
+  doc.setFontSize(9);
+  doc.setTextColor(...GRAY);
+  doc.text("BILLED TO", M, y);
+  doc.text("PAYMENT DETAILS", W - M, y, { align: "right" });
+  y += 16;
+  doc.setFontSize(12);
+  doc.setTextColor(...INK);
+  doc.setFont(fontName, "bold");
+  doc.text(receipt.customerName || "Walk-in Customer", M, y, { maxWidth: CW * 0.48 });
+  doc.setFont(fontName, "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(...GRAY);
+  doc.text(`Method: ${receipt.paymentMethod}`, W - M, y, { align: "right" });
+  y += 15;
+  const leftLines = [
+    receipt.customerPhone ? `Phone: ${receipt.customerPhone}` : "",
+    receipt.customerEmail ? `Email: ${receipt.customerEmail}` : "",
+    receipt.customerAddress || "",
+  ].filter(Boolean);
+  leftLines.forEach((line) => {
+    doc.splitTextToSize(line, CW * 0.48).forEach((l: string) => {
+      doc.text(l, M, y, { maxWidth: CW * 0.48 });
+      y += 14;
+    });
+  });
+  let rightY = y - 15 * leftLines.length;
+  if (profile.bankDetails) {
+    doc.setFontSize(9);
+    doc.setTextColor(...GRAY);
+    doc.splitTextToSize(profile.bankDetails, CW * 0.45).forEach((l: string) => {
+      doc.text(l, W - M, rightY, { align: "right", maxWidth: CW * 0.45 });
+      rightY += 13;
+    });
+  }
+  const statusStyle = {
+    paid: { fill: [236, 253, 245], text: [4, 120, 87] },
+    pending: { fill: [255, 251, 235], text: [180, 83, 9] },
+    overdue: { fill: [255, 241, 242], text: [190, 18, 60] },
+  }[receipt.paymentStatus] || { fill: [243, 244, 246], text: [75, 85, 99] };
+  const statusLabel = receipt.paymentStatus.toUpperCase();
+  doc.setFont(fontName, "bold");
+  doc.setFontSize(10);
+  const sw = doc.getTextWidth(statusLabel) + 20;
+  doc.setFillColor(...(statusStyle.fill as [number, number, number]));
+  doc.roundedRect(W - M - sw, rightY + 2, sw, 20, 6, 6, "F");
+  doc.setTextColor(...(statusStyle.text as [number, number, number]));
+  doc.text(statusLabel, W - M - sw / 2, rightY + 16, { align: "center" });
+  doc.setTextColor(...GRAY);
+  doc.setFont(fontName, "normal");
+
+  y = Math.max(y, rightY + 30) + 18;
+
+  // Items table
+  const colDescW = CW * 0.5;
+  const colQtyX = M + CW * 0.58;
+  const colUnitR = M + CW * 0.8;
+  const colTotalR = W - M;
+  doc.setFillColor(241, 245, 249);
+  doc.rect(M, y - 14, CW, 22, "F");
+  doc.setFont(fontName, "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(...GRAY);
+  doc.text("DESCRIPTION", M + 8, y + 1);
+  doc.text("QTY", colQtyX, y + 1, { align: "center" });
+  doc.text("UNIT PRICE", colUnitR, y + 1, { align: "right" });
+  doc.text("TOTAL", colTotalR - 2, y + 1, { align: "right" });
+  y += 24;
+  doc.setFont(fontName, "normal");
+  doc.setFontSize(11);
+  receipt.items.forEach((item, idx) => {
+    if (y > H - 90) {
+      doc.addPage();
+      y = 56;
+    }
+    const descLines = doc.splitTextToSize(item.name || `Item ${idx + 1}`, colDescW - 16) as string[];
+    doc.setTextColor(...INK);
+    descLines.forEach((l: string, li: number) => doc.text(l, M + 8, y + li * 14));
+    doc.setTextColor(...GRAY);
+    doc.text(String(item.quantity), colQtyX, y, { align: "center" });
+    doc.text(money(Number(item.price) || 0), colUnitR, y, { align: "right" });
+    doc.setTextColor(...INK);
+    doc.setFont(fontName, "bold");
+    doc.text(money(Number(item.total) || 0), colTotalR - 2, y, { align: "right" });
+    doc.setFont(fontName, "normal");
+    y += Math.max(1, descLines.length) * 14 + 8;
+    doc.setDrawColor(226, 232, 240);
+    doc.line(M, y - 4, W - M, y - 4);
+    y += 10;
+  });
+
+  // Notes
+  if (receipt.notes) {
+    if (y > H - 160) { doc.addPage(); y = 56; }
+    const noteLines = doc.splitTextToSize(receipt.notes, CW - 28) as string[];
+    const boxH = noteLines.length * 14 + 30;
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(M, y - 14, CW, boxH, 6, 6, "FD");
+    doc.setFont(fontName, "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(...GRAY);
+    doc.text("RECEIPT NOTES", M + 14, y + 4);
+    doc.setFont(fontName, "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(...INK);
+    noteLines.forEach((l: string, i: number) => doc.text(l, M + 14, y + 20 + i * 14));
+    y += boxH + 16;
+  }
+
+  // QR + totals row
+  if (y > H - 170) { doc.addPage(); y = 56; }
+  const qrTop = y;
+  if (qrUrl) {
+    doc.addImage(qrUrl, "PNG", M, qrTop, 72, 72);
+    doc.setFont(fontName, "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(...INK);
+    doc.text("SCAN TO VERIFY", M + 84, qrTop + 16);
+    doc.setFont(fontName, "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...GRAY);
+    doc.text("Receipt details are encoded in this code.", M + 84, qrTop + 30);
+    doc.setFontSize(8);
+    doc.text(`ID: ${receipt.receiptNumber.replace(/[^a-zA-Z0-9]/g, "")}`, M + 84, qrTop + 44);
+  }
+
+  const totalsX = W - M - 200;
+  let ty = qrTop + 16;
+  const totalRow = (label: string, value: string, bold = false, red = false) => {
+    doc.setFont(fontName, bold ? "bold" : "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(...(red ? ([190, 18, 60] as [number, number, number]) : INK));
+    doc.text(label, totalsX, ty);
+    doc.text(value, W - M, ty, { align: "right" });
+    ty += 18;
+  };
+  totalRow("Subtotal:", money(Number(receipt.subtotal) || 0));
+  if (Number(receipt.discount) > 0) totalRow("Discount:", `-${money(Number(receipt.discount) || 0)}`, false, true);
+  if (Number(receipt.tax) > 0) totalRow(`Tax (${receipt.tax}%):`, money(((Number(receipt.subtotal) || 0) * (Number(receipt.tax) || 0)) / 100));
+  if (Number(receipt.shipping) > 0) totalRow("Shipping:", money(Number(receipt.shipping) || 0));
+  doc.setDrawColor(203, 213, 225);
+  doc.line(totalsX, ty - 6, W - M, ty - 6);
+  ty += 4;
+  doc.setFont(fontName, "bold");
+  doc.setFontSize(13);
+  doc.setTextColor(...INK);
+  doc.text("Grand Total:", totalsX, ty + 6);
+  doc.text(money(Number(receipt.total) || 0), W - M, ty + 6, { align: "right" });
+
+  // Footer
+  const footerY = H - 48;
+  doc.setFont(fontName, "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(...GRAY);
+  doc.text("Thank you for your business!", W / 2, footerY, { align: "center" });
+  doc.setFontSize(8);
+  doc.text("BILLFLOW", W / 2, footerY + 14, { align: "center" });
+
+  return doc.output("blob");
 }
 
 function AuthScreen({
@@ -730,29 +1047,63 @@ function AppContent() {
     // the same proportions/layout as the preview — not a stretched
     // desktop/A4 layout. Scale 3x keeps it crisp for sharing/printing.
     const captureW = Math.round(target.getBoundingClientRect().width) || 400;
-    clone.style.position = "fixed";
-    clone.style.left = "-9999px";
-    clone.style.top = "0";
+    // Offscreen wrapper + static clone: html-to-image copies the clone's
+    // own positioning into its SVG, so a fixed left:-9999px clone would
+    // render outside the image (blank export). The wrapper carries the
+    // offscreen offset instead; the clone itself sits at 0,0.
+    const wrap = document.createElement("div");
+    wrap.style.cssText = `position:fixed;left:-9999px;top:0;width:${captureW}px;pointer-events:none;`;
+    clone.style.position = "static";
+    clone.style.left = "auto";
+    clone.style.top = "auto";
     clone.style.width = `${captureW}px`;
     clone.style.maxWidth = "none";
     clone.style.overflow = "visible";
     clone.style.aspectRatio = "auto";
-    document.body.appendChild(clone);
+    wrap.appendChild(clone);
+    document.body.appendChild(wrap);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
     const h = clone.scrollHeight + 16;
     try {
-      const raw = await html2canvas(clone, {
-        scale: 3,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        width: captureW,
-        height: h,
-        windowWidth: captureW,
-        windowHeight: h,
-      });
-      return trimCanvasWhitespace(raw);
+      try {
+        // Primary: browser-native SVG rendering — reproduces the exact
+        // on-screen receipt (logo, watermark, QR) reliably.
+        const dataUrl = await toPng(clone, {
+          pixelRatio: 3,
+          width: captureW,
+          height: h,
+          cacheBust: false,
+        });
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = reject;
+          i.src = dataUrl;
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("no 2d context");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        return trimCanvasWhitespace(canvas);
+      } catch (e1) {
+        console.warn("html-to-image capture failed, falling back to html2canvas-pro", e1);
+        const raw = await html2canvas(clone, {
+          scale: 3,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+          width: captureW,
+          height: h,
+          windowWidth: captureW,
+          windowHeight: h,
+        });
+        return trimCanvasWhitespace(raw);
+      }
     } finally {
-      document.body.removeChild(clone);
+      wrap.remove();
     }
   };
 
@@ -818,24 +1169,14 @@ function AppContent() {
     if (!previewReceipt) return;
     setIsExporting(true);
     try {
-      const canvas = await captureReceiptCanvas();
-      if (!canvas) throw new Error("capture failed");
-
       let file: File;
       if (kind === "pdf") {
-        // Page sized to the receipt itself (mobile proportions), not A4:
-        // the document looks like the on-screen receipt at full bleed.
-        const cssW = canvas.width / 3;
-        const cssH = canvas.height / 3;
-        const margin = 12;
-        const doc = new jsPDF({
-          unit: "pt",
-          format: [cssW + margin * 2, cssH + margin * 2],
-          orientation: cssH > cssW ? "portrait" : "landscape",
-        });
-        doc.addImage(canvas.toDataURL("image/jpeg", 0.85), "JPEG", margin, margin, cssW, cssH);
-        file = new File([doc.output("blob")], `Receipt-${previewReceipt.receiptNumber}.pdf`, { type: "application/pdf" });
+        // Real text-based PDF document (not a rasterized screenshot).
+        const blob = await buildReceiptPdf(previewReceipt, store.businessProfile);
+        file = new File([blob], `Receipt-${previewReceipt.receiptNumber}.pdf`, { type: "application/pdf" });
       } else {
+        const canvas = await captureReceiptCanvas();
+        if (!canvas) throw new Error("capture failed");
         const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
         if (!imageBlob) { setIsExporting(false); return; }
         file = new File([imageBlob], `Receipt-${previewReceipt.receiptNumber}.png`, { type: "image/png" });
