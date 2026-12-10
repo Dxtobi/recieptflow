@@ -195,6 +195,34 @@ function computeLocalStats(receipts: Receipt[]): DashboardStats {
   return { todaySales, monthlySales, receiptCount: receipts.length, revenue, topCustomers };
 }
 
+/* Business logo lives ONLY on this device (localStorage). Receipt
+   rendering/PNG/PDF generation is fully client-side, so the logo never
+   needs to touch the server — this also avoids huge base64 payloads
+   failing profile saves. An explicit "" means "no logo on this device"
+   and overrides any legacy server-stored logo. */
+const LOGO_KEY = "billflow:logo";
+
+function readLocalLogo(): string | null {
+  try {
+    return localStorage.getItem(LOGO_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalLogo(value: string): void {
+  try {
+    localStorage.setItem(LOGO_KEY, value);
+  } catch {
+    /* storage full/blocked: logo change simply won't persist */
+  }
+}
+
+function withLocalLogo(profile: BusinessProfile): BusinessProfile {
+  const local = readLocalLogo();
+  return local === null ? profile : { ...profile, logo: local };
+}
+
 let onlineHooked = false;
 let syncInProgress = false;
 
@@ -242,7 +270,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({
         user,
         isGuest: false,
-        businessProfile: user.businessProfile,
+        businessProfile: withLocalLogo(user.businessProfile),
         ...(cachedReceipts ? { receipts: cachedReceipts } : {}),
         ...(cachedCustomers ? { customers: cachedCustomers } : {}),
         ...(cachedProducts ? { products: cachedProducts } : {}),
@@ -265,7 +293,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         receipts: savedReceipts ? JSON.parse(savedReceipts) : [],
         customers: savedCustomers ? JSON.parse(savedCustomers) : [],
         products: savedProducts ? JSON.parse(savedProducts) : [],
-        businessProfile: savedProfile ? JSON.parse(savedProfile) : { ...defaultBusinessProfile, name: "My Business" }
+        businessProfile: savedProfile ? withLocalLogo(JSON.parse(savedProfile)) : { ...defaultBusinessProfile, name: "My Business", logo: readLocalLogo() ?? "" }
       });
       await get().fetchDashboardStats();
     }
@@ -283,7 +311,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         throw new Error(errData.error || "Login failed");
       }
       const user = await res.json() as User;
-      set({ user, isGuest: false, businessProfile: user.businessProfile, isLoading: false });
+      set({ user, isGuest: false, businessProfile: withLocalLogo(user.businessProfile), isLoading: false });
       localStorage.setItem("rf_user", JSON.stringify(user));
       localStorage.removeItem("rf_isGuest");
 
@@ -312,7 +340,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         throw new Error(errData.error || "Registration failed");
       }
       const user = await res.json() as User;
-      set({ user, isGuest: false, businessProfile: user.businessProfile, isLoading: false });
+      set({ user, isGuest: false, businessProfile: withLocalLogo(user.businessProfile), isLoading: false });
       localStorage.setItem("rf_user", JSON.stringify(user));
       localStorage.removeItem("rf_isGuest");
       return true;
@@ -339,7 +367,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setUser: (user) => {
-    set({ user, isGuest: false, businessProfile: user.businessProfile });
+    set({ user, isGuest: false, businessProfile: withLocalLogo(user.businessProfile) });
     localStorage.setItem("rf_user", JSON.stringify(user));
     localStorage.removeItem("rf_isGuest");
   },
@@ -353,7 +381,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ 
         isGuest: true, 
         user: null, 
-        businessProfile: savedProfile ? JSON.parse(savedProfile) : { ...defaultBusinessProfile, name: "My Business" },
+        businessProfile: savedProfile ? withLocalLogo(JSON.parse(savedProfile)) : { ...defaultBusinessProfile, name: "My Business", logo: readLocalLogo() ?? "" },
         receipts: savedReceipts ? JSON.parse(savedReceipts) : [],
         customers: savedCustomers ? JSON.parse(savedCustomers) : [],
         products: savedProducts ? JSON.parse(savedProducts) : []
@@ -370,10 +398,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   updateBusinessProfile: async (profile) => {
     const { user, isGuest, businessProfile } = get();
     const updatedProfile = { ...businessProfile, ...profile };
-    
+
+    // The logo never leaves this device: persist it locally and always
+    // send an empty logo to the server (also clears any legacy copy).
+    const hasLogoField = "logo" in profile;
+    if (hasLogoField) writeLocalLogo(profile.logo || "");
+    const effectiveProfile = hasLogoField
+      ? { ...updatedProfile, logo: profile.logo || "" }
+      : withLocalLogo(updatedProfile);
+    const serverProfile = { ...effectiveProfile, logo: "" };
+
     if (isGuest) {
-      set({ businessProfile: updatedProfile });
-      localStorage.setItem("rf_guest_profile", JSON.stringify(updatedProfile));
+      set({ businessProfile: effectiveProfile });
+      localStorage.setItem("rf_guest_profile", JSON.stringify(serverProfile));
       return true;
     }
 
@@ -382,21 +419,23 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const res = await api("/api/business/profile", {
         method: "POST",
-        body: JSON.stringify({ userId: user.uid, businessProfile: updatedProfile })
+        body: JSON.stringify({ userId: user.uid, businessProfile: serverProfile })
       });
       if (!res.ok) throw new Error("Failed to update business profile");
 
-      const updatedUser = { ...user, businessProfile: updatedProfile };
-      set({ user: updatedUser, businessProfile: updatedProfile, isLoading: false });
-      localStorage.setItem("rf_user", JSON.stringify(updatedUser));
+      const finalProfile = withLocalLogo(serverProfile);
+      const updatedUser = { ...user, businessProfile: finalProfile };
+      set({ user: updatedUser, businessProfile: finalProfile, isLoading: false });
+      localStorage.setItem("rf_user", JSON.stringify({ ...user, businessProfile: serverProfile }));
       return true;
     } catch (err: any) {
       if (isNetworkError(err)) {
         // Offline: apply locally and sync when back online.
-        const updatedUser = { ...user, businessProfile: updatedProfile };
-        set({ user: updatedUser, businessProfile: updatedProfile, isLoading: false });
-        localStorage.setItem("rf_user", JSON.stringify(updatedUser));
-        const pending = enqueueOp(user.uid, { kind: "updateProfile", payload: updatedProfile });
+        const finalProfile = withLocalLogo(serverProfile);
+        const updatedUser = { ...user, businessProfile: finalProfile };
+        set({ user: updatedUser, businessProfile: finalProfile, isLoading: false });
+        localStorage.setItem("rf_user", JSON.stringify({ ...user, businessProfile: serverProfile }));
+        const pending = enqueueOp(user.uid, { kind: "updateProfile", payload: serverProfile });
         set({ pendingSync: pending });
         return true;
       }

@@ -6,9 +6,34 @@ import Divider from "./Divider";
 
 interface SettingsViewProps {
   initialProfile: BusinessProfile;
-  onSaveProfile: (profile: BusinessProfile) => void;
+  onSaveProfile: (profile: BusinessProfile) => Promise<boolean | void>;
   isRegisteredUser: boolean;
   onPromptAuth: () => void;
+}
+
+/** Downscale a chosen logo to max 512px so it stays light in local
+ *  storage and renders crisply on receipts. */
+async function downscaleLogo(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = url;
+    });
+    const max = 512;
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("canvas unavailable");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 const inputClass =
@@ -22,15 +47,21 @@ export default function SettingsView({
 }: SettingsViewProps) {
   const [profile, setProfile] = useState<BusinessProfile>(initialProfile);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
   const field = (key: keyof BusinessProfile, value: string) =>
     setProfile((prev) => ({ ...prev, [key]: value }));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveProfile(profile);
+    setSaveError(null);
+    const result = await onSaveProfile(profile);
+    if (result === false) {
+      setSaveError("Couldn't save — check your connection and try again.");
+      return;
+    }
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 3000);
   };
@@ -77,12 +108,16 @@ export default function SettingsView({
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = (ev) => field("logo", ev.target?.result as string);
-                  reader.readAsDataURL(file);
+                  try {
+                    field("logo", await downscaleLogo(file));
+                  } catch {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => field("logo", ev.target?.result as string);
+                    reader.readAsDataURL(file);
+                  }
                 }}
               />
               {profile.logo ? "Change logo" : "Upload logo"}
@@ -237,8 +272,12 @@ export default function SettingsView({
       </section>
 
       <div className="sticky bottom-0 -mx-4 flex items-center gap-3 px-4 py-3" style={{ background: surface }}>
-        <span className="flex-1 text-[12px] font-semibold" style={{ color: saveSuccess ? "#0d9488" : muted }}>
-          {saveSuccess ? <span className="flex items-center gap-1"><Check className="h-4 w-4" /> Saved</span> : "Tap save when you're done"}
+        <span className="flex-1 text-[12px] font-semibold" style={{ color: saveError ? "#e11d48" : saveSuccess ? "#0d9488" : muted }}>
+          {saveError
+            ? saveError
+            : saveSuccess
+              ? <span className="flex items-center gap-1"><Check className="h-4 w-4" /> Saved</span>
+              : "Tap save when you're done"}
         </span>
         <button type="submit" className="tap-target flex items-center gap-2 rounded-xl px-5 py-3 text-[13px] font-bold" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
           <Save className="h-4 w-4" /> Save changes

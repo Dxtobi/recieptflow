@@ -39,14 +39,18 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
   // Per-receipt currency overrides the business default.
   const currencySymbol = receipt.currency || businessProfile.currency || "₦";
 
-  // QR encodes receipt metadata (number, total, date, status). Generated
-  // locally as a data URL so exports never depend on a third-party image
-  // service (which could also taint the canvas and break PNG download).
-  const qrData = `Receipt: ${receiptNumber} | Total: ${currencySymbol}${total} | Issued: ${issueDate} | Status: ${paymentStatus}`;
+  // QR encodes receipt metadata. Plain ASCII + a full quiet zone so every
+  // scanner (phone cameras included) reads it reliably — the previous
+  // 1-module margin and the ₦ glyph made scans fail. Generated locally
+  // as a data URL so exports never depend on a third-party image service.
+  const currencyCode =
+    ({ "₦": "NGN", $: "USD", "€": "EUR", "£": "GBP", "₹": "INR", "¥": "JPY" } as Record<string, string>)[currencySymbol] ||
+    currencySymbol;
+  const qrData = `BILLFLOW ${receiptNumber} TOTAL ${currencyCode}${total.toFixed(2)} DATE ${issueDate} STATUS ${paymentStatus.toUpperCase()}`;
   const [qrImg, setQrImg] = useState("");
   useEffect(() => {
     let alive = true;
-    QRCodeLib.toDataURL(qrData, { width: 240, margin: 1 })
+    QRCodeLib.toDataURL(qrData, { width: 320, margin: 4, errorCorrectionLevel: "M" })
       .then((url) => {
         if (alive) setQrImg(url);
       })
@@ -370,7 +374,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
                 <img
                   src={qrImg}
                   alt="Receipt verification QR code"
-                  className="h-16 w-16 border border-gray-200 bg-white p-1"
+                  className="h-20 w-20 shrink-0 border border-gray-200 bg-white p-1"
                 />
                 <div className="text-[10px] text-gray-500">
                   <p className="font-bold uppercase tracking-wide text-gray-700">Scan to verify</p>
