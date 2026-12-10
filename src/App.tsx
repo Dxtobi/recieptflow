@@ -1138,16 +1138,47 @@ function AppContent() {
   // phones blew that window and silently fell back to download-only.
   // With the canvas already ready, sharing fires instantly on tap.
   const captureCacheRef = useRef<{ key: string; promise: Promise<HTMLCanvasElement | null> } | null>(null);
+  // Fully-built share files (PNG Blob + PDF) prepared in the background.
+  // navigator.share() must fire while the tap's user activation is still
+  // alive; awaiting canvas.toBlob()/PDF assembly at tap time took seconds
+  // on slower phones and Chrome rejected the share (NotAllowedError),
+  // silently falling back to download. With files pre-built, the tap
+  // handler only awaits an already-resolved promise (a microtask).
+  const shareFileCacheRef = useRef<{ key: string; png: Promise<File | null>; pdf: Promise<File | null> } | null>(null);
   const captureKeyFor = (r: Receipt) =>
     [r.receiptNumber, r.templateStyle || "classic", r.currency || "", r.total, store.businessProfile.name || "", (store.businessProfile.logo || "").slice(0, 64)].join("|");
 
   useEffect(() => {
     if (!previewReceipt) return;
     void import("html-to-image").catch(() => {});
+    void import("jspdf").catch(() => {});
     void loadPdfFonts().catch(() => {});
     const key = captureKeyFor(previewReceipt);
     if (captureCacheRef.current?.key !== key) {
       captureCacheRef.current = { key, promise: captureReceiptCanvas() };
+    }
+    if (shareFileCacheRef.current?.key !== key) {
+      const receiptSnapshot = previewReceipt;
+      const profileSnapshot = store.businessProfile;
+      const capturePromise = captureCacheRef.current!.promise;
+      shareFileCacheRef.current = {
+        key,
+        png: capturePromise
+          .then(async (canvas) => {
+            if (!canvas) return null;
+            const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+            return blob ? new File([blob], `Receipt-${receiptSnapshot.receiptNumber}.png`, { type: "image/png" }) : null;
+          })
+          .catch(() => null),
+        pdf: (async () => {
+          try {
+            const blob = await buildReceiptPdf(receiptSnapshot, profileSnapshot);
+            return new File([blob], `Receipt-${receiptSnapshot.receiptNumber}.pdf`, { type: "application/pdf" });
+          } catch {
+            return null;
+          }
+        })(),
+      };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewReceipt]);
@@ -1222,17 +1253,27 @@ function AppContent() {
     if (!previewReceipt) return;
     setIsExporting(true);
     try {
-      let file: File;
-      if (kind === "pdf") {
-        // Real text-based PDF document (not a rasterized screenshot).
-        const blob = await buildReceiptPdf(previewReceipt, store.businessProfile);
-        file = new File([blob], `Receipt-${previewReceipt.receiptNumber}.pdf`, { type: "application/pdf" });
-      } else {
-        const canvas = await getCapturedCanvas();
-        if (!canvas) throw new Error("capture failed");
-        const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-        if (!imageBlob) { setIsExporting(false); return; }
-        file = new File([imageBlob], `Receipt-${previewReceipt.receiptNumber}.png`, { type: "image/png" });
+      // Fast path: use the File pre-built in the background when the
+      // preview opened, so navigator.share() below fires within the
+      // tap's user-activation window. Building at tap time (toBlob/PDF
+      // assembly) made Chrome reject the share on slower phones.
+      let file: File | null = null;
+      const cachedShare = shareFileCacheRef.current;
+      if (cachedShare && cachedShare.key === captureKeyFor(previewReceipt)) {
+        file = await (kind === "pdf" ? cachedShare.pdf : cachedShare.png);
+      }
+      if (!file) {
+        if (kind === "pdf") {
+          // Real text-based PDF document (not a rasterized screenshot).
+          const blob = await buildReceiptPdf(previewReceipt, store.businessProfile);
+          file = new File([blob], `Receipt-${previewReceipt.receiptNumber}.pdf`, { type: "application/pdf" });
+        } else {
+          const canvas = await getCapturedCanvas();
+          if (!canvas) throw new Error("capture failed");
+          const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+          if (!imageBlob) { setIsExporting(false); return; }
+          file = new File([imageBlob], `Receipt-${previewReceipt.receiptNumber}.png`, { type: "image/png" });
+        }
       }
 
       // Preferred path: native share sheet with the actual file (Android

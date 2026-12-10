@@ -357,7 +357,7 @@ export default function ReceiptPreview({ receipt, businessProfile, isRegisteredU
       </div>
 
       {/* Footer Totals & Stamps */}
-      <div className="mt-8 border-t border-slate-100 pt-6">
+      <div className="mt-5 border-t border-slate-100 pt-4">
         <div className="grid grid-cols-1 gap-6 items-end">
           {/* Notes and QR */}
           <div className="space-y-4">
