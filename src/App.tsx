@@ -86,6 +86,19 @@ function PhoneShell({ children }: { children: React.ReactNode }) {
   );
 }
 
+let pdfFontsPromise: Promise<[ArrayBuffer, ArrayBuffer]> | null = null;
+
+/** Fetch (once) and cache the subsetted Noto fonts used by the PDF builder. */
+function loadPdfFonts(): Promise<[ArrayBuffer, ArrayBuffer]> {
+  if (!pdfFontsPromise) {
+    pdfFontsPromise = Promise.all([
+      fetch("/fonts/noto-sans-regular.ttf").then((r) => { if (!r.ok) throw new Error("font fetch"); return r.arrayBuffer(); }),
+      fetch("/fonts/noto-sans-bold.ttf").then((r) => { if (!r.ok) throw new Error("font fetch"); return r.arrayBuffer(); }),
+    ]);
+  }
+  return pdfFontsPromise;
+}
+
 /** Crop a captured receipt canvas to its content (with a small margin),
  *  so shared images/PDFs are proportional to the receipt instead of
  *  having large empty borders that shrink everything. */
@@ -186,10 +199,7 @@ async function buildReceiptPdf(receipt: Receipt, profile: BusinessProfile): Prom
   try {
     // jsPDF's built-in fonts cannot encode ₦/₹; embed subsetted Noto Sans
     // (Latin + ₦/₹/€) so amounts render correctly at any zoom.
-    const [regBuf, boldBuf] = await Promise.all([
-      fetch("/fonts/noto-sans-regular.ttf").then((r) => { if (!r.ok) throw new Error("font fetch"); return r.arrayBuffer(); }),
-      fetch("/fonts/noto-sans-bold.ttf").then((r) => { if (!r.ok) throw new Error("font fetch"); return r.arrayBuffer(); }),
-    ]);
+    const [regBuf, boldBuf] = await loadPdfFonts();
     doc.addFileToVFS("NotoSans-Regular.ttf", arrayBufferToBase64(regBuf));
     doc.addFileToVFS("NotoSans-Bold.ttf", arrayBufferToBase64(boldBuf));
     doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
@@ -1046,7 +1056,7 @@ function AppContent() {
       )
     );
     try { await document.fonts.ready; } catch { /* ignore */ }
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 120));
     const clone = target.cloneNode(true) as HTMLElement;
     clone.removeAttribute("id");
     // Capture at the exact on-screen (mobile) width so the export keeps
@@ -1114,12 +1124,40 @@ function AppContent() {
     }
   };
 
+  // Pre-capture the preview image in the background when it opens.
+  // Native sharing (navigator.share) must happen inside the tap's
+  // user-activation window (~seconds); capturing at tap time on slow
+  // phones blew that window and silently fell back to download-only.
+  // With the canvas already ready, sharing fires instantly on tap.
+  const captureCacheRef = useRef<{ key: string; promise: Promise<HTMLCanvasElement | null> } | null>(null);
+  const captureKeyFor = (r: Receipt) =>
+    [r.receiptNumber, r.templateStyle || "classic", r.currency || "", r.total, store.businessProfile.name || "", (store.businessProfile.logo || "").slice(0, 64)].join("|");
+
+  useEffect(() => {
+    if (!previewReceipt) return;
+    void import("html-to-image").catch(() => {});
+    void loadPdfFonts().catch(() => {});
+    const key = captureKeyFor(previewReceipt);
+    if (captureCacheRef.current?.key !== key) {
+      captureCacheRef.current = { key, promise: captureReceiptCanvas() };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewReceipt]);
+
+  const getCapturedCanvas = async (): Promise<HTMLCanvasElement | null> => {
+    const cached = captureCacheRef.current;
+    if (cached && previewReceipt && cached.key === captureKeyFor(previewReceipt)) {
+      return cached.promise;
+    }
+    return captureReceiptCanvas();
+  };
+
   const exportAsImage = async (format: "png" | "jpg") => {
     const target = document.getElementById("printable-receipt");
     if (!target) return;
     setIsExporting(true);
     try {
-      const canvas = await captureReceiptCanvas();
+      const canvas = await getCapturedCanvas();
       if (!canvas) throw new Error("capture failed");
       const image = canvas.toDataURL(`image/${format === "png" ? "png" : "jpeg"}, 0.95`);
       const link = document.createElement("a");
@@ -1182,7 +1220,7 @@ function AppContent() {
         const blob = await buildReceiptPdf(previewReceipt, store.businessProfile);
         file = new File([blob], `Receipt-${previewReceipt.receiptNumber}.pdf`, { type: "application/pdf" });
       } else {
-        const canvas = await captureReceiptCanvas();
+        const canvas = await getCapturedCanvas();
         if (!canvas) throw new Error("capture failed");
         const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
         if (!imageBlob) { setIsExporting(false); return; }
@@ -1198,10 +1236,11 @@ function AppContent() {
       let shared = false;
       if (navigator.share) {
         try {
-          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: `Receipt ${previewReceipt.receiptNumber}` });
-            shared = true;
-          }
+          // Attempt whenever the Share API exists (canShare is unreliable
+          // on some Android builds); unsupported payloads simply throw
+          // and we fall through to the download path below.
+          await navigator.share({ files: [file], title: `Receipt ${previewReceipt.receiptNumber}` });
+          shared = true;
         } catch (e: any) {
           if (e?.name === "AbortError") return; // user dismissed the sheet
           console.warn("Native share unavailable, falling back to download", e);
