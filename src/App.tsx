@@ -851,7 +851,15 @@ function AppContent() {
         setPreviewReceipt(null);
         setShowGuide(false);
       } else {
-        setAppState(s.bf as AppState);
+        // History entries from before session restore (welcome/auth) must
+        // not clobber a live session — land on Home instead.
+        const st = useAppStore.getState();
+        if ((s.bf === "welcome" || s.bf === "onboarding" || s.bf === "auth") && (st.user || st.isGuest)) {
+          setAppState("workspace");
+          setActiveTab("home");
+        } else {
+          setAppState(s.bf as AppState);
+        }
         setPreviewReceipt(null);
         setShowGuide(false);
       }
