@@ -774,6 +774,11 @@ function AppContent() {
   const [previewReceipt, setPreviewReceipt] = useState<Receipt | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setShareNotice(null);
+  }, [previewReceipt]);
   const [showGuide, setShowGuide] = useState(false);
   // Branded loading splash: covers the first paint so there is no
   // unstyled flash while the app boots and the session restores.
@@ -1184,26 +1189,40 @@ function AppContent() {
         file = new File([imageBlob], `Receipt-${previewReceipt.receiptNumber}.png`, { type: "image/png" });
       }
 
-      if (navigator.share && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: `Receipt ${previewReceipt.receiptNumber}` });
-      } else {
-        // No native file share (e.g. desktop Chrome): download the file for
-        // attaching, and open WhatsApp with the full receipt text ready.
+      // Preferred path: native share sheet with the actual file (Android
+      // Chrome, newer Safari). Browsers without file sharing (desktop
+      // Chrome, iOS Safari) cannot attach files via a URL — wa.me only
+      // supports prefilled text, which is NOT what users want here. So
+      // fall back to downloading the file + clear instructions, and
+      // never silently send receipt text to WhatsApp.
+      let shared = false;
+      if (navigator.share) {
+        try {
+          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: `Receipt ${previewReceipt.receiptNumber}` });
+            shared = true;
+          }
+        } catch (e: any) {
+          if (e?.name === "AbortError") return; // user dismissed the sheet
+          console.warn("Native share unavailable, falling back to download", e);
+        }
+      }
+      if (!shared) {
         const url = URL.createObjectURL(file);
-        const itemsText = previewReceipt.items.map((item) => `• ${item.name} (${item.quantity}x)`).join("\n");
-        const text = `🧾 *RECEIPT ${previewReceipt.receiptNumber}*\n\n*Billed To:* ${previewReceipt.customerName}\n*Date:* ${previewReceipt.issueDate}\n\n*Items:*\n${itemsText}\n\n*Total:* ${previewReceipt.currency || store.businessProfile.currency}${previewReceipt.total.toFixed(2)}\n\nThank you for doing business with ${store.businessProfile.name || "us"}!`;
-        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
         const link = document.createElement("a");
         link.download = file.name;
         link.href = url;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
+        setShareNotice(
+          kind === "pdf"
+            ? `PDF saved (${file.name}). Open WhatsApp, open the chat, then tap the attach button and choose the PDF.`
+            : `Image saved (${file.name}). Open WhatsApp, open the chat, then tap the attach button and choose the image.`
+        );
       }
     } catch (err) {
-      console.error("WhatsApp image share failed", err);
-      const itemsText = previewReceipt.items.map((item) => `• ${item.name} (${item.quantity}x)`).join("\n");
-      const text = `🧾 *RECEIPT ${previewReceipt.receiptNumber}*\n\n*Billed To:* ${previewReceipt.customerName}\n*Date:* ${previewReceipt.issueDate}\n\n*Items:*\n${itemsText}\n\n*Total:* ${previewReceipt.currency || store.businessProfile.currency}${previewReceipt.total.toFixed(2)}\n\nThank you for doing business with ${store.businessProfile.name || "us"}!`;
-      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
+      console.error("Share failed", err);
+      setShareNotice("Couldn't create the file. Try the Save PNG button instead.");
     } finally {
       setIsExporting(false);
     }
@@ -1546,6 +1565,11 @@ function AppContent() {
           )}
 
           <div className="shrink-0 space-y-2 border-t p-3" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
+            {shareNotice && (
+              <p className="rounded-xl px-3 py-2.5 text-center text-[12px] font-semibold leading-relaxed" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
+                {shareNotice}
+              </p>
+            )}
             <div className="flex gap-2">
               <button type="button" onClick={triggerPrint} className="tap-target flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-[13px] font-bold" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
                 <Printer className="h-4 w-4" /> Print / PDF
