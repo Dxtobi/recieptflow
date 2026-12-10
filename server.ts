@@ -540,7 +540,14 @@ async function startServer() {
   } else if (fs.existsSync(path.join(distPath, "index.html"))) {
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      // The app has no URL routes (state-based navigation), so only the
+      // root serves the SPA. Everything else is a genuine 404 — serving
+      // index.html for every path (soft-404) makes scanners/SEO believe
+      // pages like /wp-admin, /cart, /pricing exist.
+      if (req.path === "/" || req.path === "/index.html") {
+        return res.sendFile(path.join(distPath, "index.html"));
+      }
+      return res.status(404).type("html").send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found — BillFlow</title></head><body style="font-family:sans-serif;padding:40px;max-width:600px;margin:auto;text-align:center"><h1>404 — Page not found</h1><p>The page you're looking for doesn't exist.</p><p><a href="/">Go to BillFlow home</a></p></body></html>`);
     });
   } else {
     console.log("dist/index.html not found — serving API-only mode");
