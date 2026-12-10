@@ -25,9 +25,9 @@ import {
 // html2canvas-pro: fork with oklch() support (Tailwind v4 colors), which
 // the original html2canvas cannot parse — it broke PNG export entirely.
 import html2canvas from "html2canvas-pro";
-import { toPng } from "html-to-image";
-import { jsPDF } from "jspdf";
 import QRCodeLib from "qrcode";
+// jspdf + html-to-image are lazy-loaded inside the export functions so
+// they stay out of the initial bundle (and the deploy build stays light).
 
 import {
   ArrowLeft,
@@ -169,6 +169,7 @@ async function imageDims(src: string): Promise<{ w: number; h: number }> {
  * at any zoom) instead of embedding a raster screenshot of the preview.
  */
 async function buildReceiptPdf(receipt: Receipt, profile: BusinessProfile): Promise<Blob> {
+  const { jsPDF } = await import("jspdf");
   const sym = receipt.currency || profile.currency || "₦";
   const code =
     ({ "₦": "NGN", $: "USD", "€": "EUR", "£": "GBP", "₹": "INR", "¥": "JPY" } as Record<string, string>)[sym] || sym;
@@ -1068,6 +1069,7 @@ function AppContent() {
       try {
         // Primary: browser-native SVG rendering — reproduces the exact
         // on-screen receipt (logo, watermark, QR) reliably.
+        const { toPng } = await import("html-to-image");
         const dataUrl = await toPng(clone, {
           pixelRatio: 3,
           width: captureW,
