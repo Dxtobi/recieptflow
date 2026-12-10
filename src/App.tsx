@@ -455,6 +455,15 @@ function AppContent() {
 
   const [previewReceipt, setPreviewReceipt] = useState<Receipt | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  // Name of the PNG just saved via "Save PNG"; shows a post-save bar
+  // offering to open WhatsApp so the user can pick a chat and attach
+  // the saved image there (a web page cannot attach files into
+  // WhatsApp directly — opening the app is the reliable route).
+  const [savedImageName, setSavedImageName] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSavedImageName(null);
+  }, [previewReceipt]);
   const [showGuide, setShowGuide] = useState(false);
   // Branded loading splash: covers the first paint so there is no
   // unstyled flash while the app boots and the session restores.
@@ -832,18 +841,22 @@ function AppContent() {
       if (!canvas) throw new Error("capture failed");
       const image = canvas.toDataURL(`image/${format === "png" ? "png" : "jpeg"}, 0.95`);
       const link = document.createElement("a");
-      link.download = `Receipt-${previewReceipt?.receiptNumber || "Flow"}.${format}`;
+      const fileName = `Receipt-${previewReceipt?.receiptNumber || "Flow"}.${format}`;
+      link.download = fileName;
       link.href = image;
       link.click();
+      setSavedImageName(fileName);
     } catch (err) {
       console.error("Export to image failed", err);
       try {
         const canvas = await html2canvas(target, { scale: 1, useCORS: true, backgroundColor: "#ffffff" });
         const image = canvas.toDataURL(`image/${format === "png" ? "png" : "jpeg"}`);
         const link = document.createElement("a");
-        link.download = `Receipt-${previewReceipt?.receiptNumber || "Flow"}.${format}`;
+        const fileName = `Receipt-${previewReceipt?.receiptNumber || "Flow"}.${format}`;
+        link.download = fileName;
         link.href = image;
         link.click();
+        setSavedImageName(fileName);
       } catch (err2) {
         console.error("Fallback export also failed", err2);
         window.alert("Export failed. Try Print / PDF instead.");
@@ -1172,6 +1185,32 @@ function AppContent() {
           </div>
 
           <div className="shrink-0 space-y-2 border-t p-3" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
+            {savedImageName && (
+              <div className="rounded-2xl border p-3" style={{ background: "var(--accent-soft)", borderColor: "var(--line)" }}>
+                <p className="text-center text-[12px] font-semibold leading-relaxed" style={{ color: "var(--ink)" }}>
+                  Image saved ({savedImageName}). Open WhatsApp, choose a chat, tap attach, then pick this saved image.
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <a
+                    href="https://wa.me/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tap-target flex flex-1 items-center justify-center gap-2 rounded-2xl py-3 text-[13px] font-bold text-white"
+                    style={{ background: "#1faa55" }}
+                  >
+                    Open WhatsApp
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setSavedImageName(null)}
+                    className="tap-target flex items-center justify-center rounded-2xl border px-4 text-[13px] font-bold"
+                    style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--ink)" }}
+                  >
+                    Not now
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="flex gap-2">
               <button type="button" onClick={triggerPrint} className="tap-target flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-[13px] font-bold" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
                 <Printer className="h-4 w-4" /> Print / PDF
