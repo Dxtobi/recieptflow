@@ -26,8 +26,8 @@ import {
 // the original html2canvas cannot parse — it broke PNG export entirely.
 import html2canvas from "html2canvas-pro";
 import QRCodeLib from "qrcode";
-// jspdf + html-to-image are lazy-loaded inside the export functions so
-// they stay out of the initial bundle (and the deploy build stays light).
+// html-to-image is lazy-loaded inside the export functions so it stays
+// out of the initial bundle (and the deploy build stays light).
 
 import {
   ArrowLeft,
@@ -35,7 +35,6 @@ import {
   CircleHelp,
   Download,
   FileText,
-  ImageDown,
   Home,
   History,
   LayoutDashboard,
@@ -46,7 +45,6 @@ import {
   Printer,
   ReceiptText,
   Settings,
-  Share2,
   Users,
   ShoppingBag,
   X,
@@ -86,19 +84,6 @@ function PhoneShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-let pdfFontsPromise: Promise<[ArrayBuffer, ArrayBuffer]> | null = null;
-
-/** Fetch (once) and cache the subsetted Noto fonts used by the PDF builder. */
-function loadPdfFonts(): Promise<[ArrayBuffer, ArrayBuffer]> {
-  if (!pdfFontsPromise) {
-    pdfFontsPromise = Promise.all([
-      fetch("/fonts/noto-sans-regular.ttf").then((r) => { if (!r.ok) throw new Error("font fetch"); return r.arrayBuffer(); }),
-      fetch("/fonts/noto-sans-bold.ttf").then((r) => { if (!r.ok) throw new Error("font fetch"); return r.arrayBuffer(); }),
-    ]);
-  }
-  return pdfFontsPromise;
-}
-
 /** Crop a captured receipt canvas to its content (with a small margin),
  *  so shared images/PDFs are proportional to the receipt instead of
  *  having large empty borders that shrink everything. */
@@ -134,319 +119,6 @@ function trimCanvasWhitespace(src: HTMLCanvasElement): HTMLCanvasElement {
   octx.fillRect(0, 0, out.width, out.height);
   octx.drawImage(src, sx, sy, out.width, out.height, 0, 0, out.width, out.height);
   return out;
-}
-
-function arrayBufferToBase64(buf: ArrayBuffer): string {
-  const bytes = new Uint8Array(buf);
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
-/** Downscale an embedded raster (business logo) for the PDF so file
- *  sizes stay sane when sharing via WhatsApp. */
-async function shrinkImageForPdf(src: string): Promise<string> {
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const i = new Image();
-    i.onload = () => resolve(i);
-    i.onerror = reject;
-    i.src = src;
-  });
-  const max = 256;
-  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return src;
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.85);
-}
-
-async function imageDims(src: string): Promise<{ w: number; h: number }> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-    img.onerror = reject;
-    img.src = src;
-  });
-}
-
-/**
- * Build a real text-based A4 PDF of the receipt (selectable text, crisp
- * at any zoom) instead of embedding a raster screenshot of the preview.
- */
-async function buildReceiptPdf(receipt: Receipt, profile: BusinessProfile): Promise<Blob> {
-  const { jsPDF } = await import("jspdf");
-  const sym = receipt.currency || profile.currency || "₦";
-  const code =
-    ({ "₦": "NGN", $: "USD", "€": "EUR", "£": "GBP", "₹": "INR", "¥": "JPY" } as Record<string, string>)[sym] || sym;
-  const qrData = `BILLFLOW ${receipt.receiptNumber} TOTAL ${code}${(Number(receipt.total) || 0).toFixed(2)} DATE ${receipt.issueDate} STATUS ${receipt.paymentStatus.toUpperCase()}`;
-  const qrUrl = await QRCodeLib.toDataURL(qrData, { width: 240, margin: 4, errorCorrectionLevel: "M" }).catch(() => "");
-
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const W = doc.internal.pageSize.getWidth();
-  const H = doc.internal.pageSize.getHeight();
-  const M = 48;
-  const CW = W - M * 2;
-  const thermal = receipt.templateStyle === "thermal";
-  let fontName = thermal ? "courier" : "helvetica";
-  try {
-    // jsPDF's built-in fonts cannot encode ₦/₹; embed subsetted Noto Sans
-    // (Latin + ₦/₹/€) so amounts render correctly at any zoom.
-    const [regBuf, boldBuf] = await loadPdfFonts();
-    doc.addFileToVFS("NotoSans-Regular.ttf", arrayBufferToBase64(regBuf));
-    doc.addFileToVFS("NotoSans-Bold.ttf", arrayBufferToBase64(boldBuf));
-    doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
-    doc.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
-    fontName = "NotoSans";
-  } catch {
-    /* fall back to built-in fonts (currency symbols may be limited) */
-  }
-  const INK: [number, number, number] = [17, 24, 39];
-  const GRAY: [number, number, number] = [107, 114, 128];
-  const money = (n: number) => formatCurrency(n, sym);
-
-  const accent: [number, number, number] | null =
-    receipt.templateStyle === "classic"
-      ? [217, 119, 6]
-      : receipt.templateStyle === "modern"
-        ? [79, 70, 229]
-        : null;
-  if (accent && receipt.templateStyle === "classic") {
-    doc.setFillColor(...accent);
-    doc.rect(0, 0, W, 6, "F");
-  }
-  if (accent && receipt.templateStyle === "modern") {
-    doc.setFillColor(...accent);
-    doc.rect(0, 0, 8, H, "F");
-  }
-
-  let y = 56;
-  // Business logo + name
-  let nameX = M;
-  if (profile.logo) {
-    try {
-      const dims = await imageDims(profile.logo);
-      const lh = 44;
-      const lw = Math.min(160, (lh * dims.w) / Math.max(1, dims.h));
-      const logoSrc = await shrinkImageForPdf(profile.logo).catch(() => profile.logo);
-      doc.addImage(logoSrc, "JPEG", M, y - 30, lw, lh);
-      nameX = M + lw + 12;
-    } catch {
-      /* logo unreadable: continue without it */
-    }
-  }
-  doc.setFont(fontName, "bold");
-  doc.setTextColor(...INK);
-  doc.setFontSize(20);
-  doc.text((profile.name || "BILLFLOW GUEST").toUpperCase(), nameX, y + 8, { maxWidth: CW - (nameX - M) - 170 });
-  doc.setFont(fontName, "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(...GRAY);
-  const contactLines = [
-    profile.phone ? `Tel: ${profile.phone}` : "",
-    profile.email ? `Email: ${profile.email}` : "",
-    profile.website ? `Web: ${profile.website}` : "",
-  ].filter(Boolean);
-  let cy = y + 26;
-  contactLines.forEach((line) => {
-    doc.text(line, nameX, cy, { maxWidth: 260 });
-    cy += 14;
-  });
-  if (profile.address) {
-    doc.splitTextToSize(profile.address, 260).forEach((line: string) => {
-      doc.text(line, nameX, cy, { maxWidth: 260 });
-      cy += 14;
-    });
-  }
-
-  // Header right block
-  doc.setFont(fontName, "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(...INK);
-  doc.text("RECEIPT", W - M, y - 6, { align: "right" });
-  doc.setFont(fontName, "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(...GRAY);
-  doc.text(`No: ${receipt.receiptNumber}`, W - M, y + 10, { align: "right" });
-  doc.text(`Date: ${formatDate(receipt.issueDate)}`, W - M, y + 24, { align: "right" });
-  if (receipt.dueDate) {
-    doc.setTextColor(225, 29, 72);
-    doc.text(`Due: ${formatDate(receipt.dueDate)}`, W - M, y + 38, { align: "right" });
-    doc.setTextColor(...GRAY);
-  }
-
-  y = Math.max(cy, y + 44) + 16;
-  doc.setDrawColor(226, 232, 240);
-  doc.line(M, y, W - M, y);
-  y += 26;
-
-  // Billed To (left) / Payment Details (right, even alignment)
-  doc.setFontSize(9);
-  doc.setTextColor(...GRAY);
-  doc.text("BILLED TO", M, y);
-  doc.text("PAYMENT DETAILS", W - M, y, { align: "right" });
-  y += 16;
-  doc.setFontSize(12);
-  doc.setTextColor(...INK);
-  doc.setFont(fontName, "bold");
-  doc.text(receipt.customerName || "Walk-in Customer", M, y, { maxWidth: CW * 0.48 });
-  doc.setFont(fontName, "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(...GRAY);
-  doc.text(`Method: ${receipt.paymentMethod}`, W - M, y, { align: "right" });
-  y += 15;
-  const leftLines = [
-    receipt.customerPhone ? `Phone: ${receipt.customerPhone}` : "",
-    receipt.customerEmail ? `Email: ${receipt.customerEmail}` : "",
-    receipt.customerAddress || "",
-  ].filter(Boolean);
-  leftLines.forEach((line) => {
-    doc.splitTextToSize(line, CW * 0.48).forEach((l: string) => {
-      doc.text(l, M, y, { maxWidth: CW * 0.48 });
-      y += 14;
-    });
-  });
-  let rightY = y - 15 * leftLines.length;
-  if (profile.bankDetails) {
-    doc.setFontSize(9);
-    doc.setTextColor(...GRAY);
-    doc.splitTextToSize(profile.bankDetails, CW * 0.45).forEach((l: string) => {
-      doc.text(l, W - M, rightY, { align: "right", maxWidth: CW * 0.45 });
-      rightY += 13;
-    });
-  }
-  const statusStyle = {
-    paid: { fill: [236, 253, 245], text: [4, 120, 87] },
-    pending: { fill: [255, 251, 235], text: [180, 83, 9] },
-    overdue: { fill: [255, 241, 242], text: [190, 18, 60] },
-  }[receipt.paymentStatus] || { fill: [243, 244, 246], text: [75, 85, 99] };
-  const statusLabel = receipt.paymentStatus.toUpperCase();
-  doc.setFont(fontName, "bold");
-  doc.setFontSize(10);
-  const sw = doc.getTextWidth(statusLabel) + 20;
-  doc.setFillColor(...(statusStyle.fill as [number, number, number]));
-  doc.roundedRect(W - M - sw, rightY + 2, sw, 20, 6, 6, "F");
-  doc.setTextColor(...(statusStyle.text as [number, number, number]));
-  doc.text(statusLabel, W - M - sw / 2, rightY + 16, { align: "center" });
-  doc.setTextColor(...GRAY);
-  doc.setFont(fontName, "normal");
-
-  y = Math.max(y, rightY + 30) + 18;
-
-  // Items table
-  const colDescW = CW * 0.5;
-  const colQtyX = M + CW * 0.58;
-  const colUnitR = M + CW * 0.8;
-  const colTotalR = W - M;
-  doc.setFillColor(241, 245, 249);
-  doc.rect(M, y - 14, CW, 22, "F");
-  doc.setFont(fontName, "bold");
-  doc.setFontSize(9);
-  doc.setTextColor(...GRAY);
-  doc.text("DESCRIPTION", M + 8, y + 1);
-  doc.text("QTY", colQtyX, y + 1, { align: "center" });
-  doc.text("UNIT PRICE", colUnitR, y + 1, { align: "right" });
-  doc.text("TOTAL", colTotalR - 2, y + 1, { align: "right" });
-  y += 24;
-  doc.setFont(fontName, "normal");
-  doc.setFontSize(11);
-  receipt.items.forEach((item, idx) => {
-    if (y > H - 90) {
-      doc.addPage();
-      y = 56;
-    }
-    const descLines = doc.splitTextToSize(item.name || `Item ${idx + 1}`, colDescW - 16) as string[];
-    doc.setTextColor(...INK);
-    descLines.forEach((l: string, li: number) => doc.text(l, M + 8, y + li * 14));
-    doc.setTextColor(...GRAY);
-    doc.text(String(item.quantity), colQtyX, y, { align: "center" });
-    doc.text(money(Number(item.price) || 0), colUnitR, y, { align: "right" });
-    doc.setTextColor(...INK);
-    doc.setFont(fontName, "bold");
-    doc.text(money(Number(item.total) || 0), colTotalR - 2, y, { align: "right" });
-    doc.setFont(fontName, "normal");
-    y += Math.max(1, descLines.length) * 14 + 8;
-    doc.setDrawColor(226, 232, 240);
-    doc.line(M, y - 4, W - M, y - 4);
-    y += 10;
-  });
-
-  // Notes
-  if (receipt.notes) {
-    if (y > H - 160) { doc.addPage(); y = 56; }
-    const noteLines = doc.splitTextToSize(receipt.notes, CW - 28) as string[];
-    const boxH = noteLines.length * 14 + 30;
-    doc.setFillColor(248, 250, 252);
-    doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(M, y - 14, CW, boxH, 6, 6, "FD");
-    doc.setFont(fontName, "bold");
-    doc.setFontSize(9);
-    doc.setTextColor(...GRAY);
-    doc.text("RECEIPT NOTES", M + 14, y + 4);
-    doc.setFont(fontName, "normal");
-    doc.setFontSize(11);
-    doc.setTextColor(...INK);
-    noteLines.forEach((l: string, i: number) => doc.text(l, M + 14, y + 20 + i * 14));
-    y += boxH + 16;
-  }
-
-  // QR + totals row
-  if (y > H - 170) { doc.addPage(); y = 56; }
-  const qrTop = y;
-  if (qrUrl) {
-    doc.addImage(qrUrl, "PNG", M, qrTop, 72, 72);
-    doc.setFont(fontName, "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...INK);
-    doc.text("SCAN TO VERIFY", M + 84, qrTop + 16);
-    doc.setFont(fontName, "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(...GRAY);
-    doc.text("Receipt details are encoded in this code.", M + 84, qrTop + 30);
-    doc.setFontSize(8);
-    doc.text(`ID: ${receipt.receiptNumber.replace(/[^a-zA-Z0-9]/g, "")}`, M + 84, qrTop + 44);
-  }
-
-  const totalsX = W - M - 200;
-  let ty = qrTop + 16;
-  const totalRow = (label: string, value: string, bold = false, red = false) => {
-    doc.setFont(fontName, bold ? "bold" : "normal");
-    doc.setFontSize(11);
-    doc.setTextColor(...(red ? ([190, 18, 60] as [number, number, number]) : INK));
-    doc.text(label, totalsX, ty);
-    doc.text(value, W - M, ty, { align: "right" });
-    ty += 18;
-  };
-  totalRow("Subtotal:", money(Number(receipt.subtotal) || 0));
-  if (Number(receipt.discount) > 0) totalRow("Discount:", `-${money(Number(receipt.discount) || 0)}`, false, true);
-  if (Number(receipt.tax) > 0) totalRow(`Tax (${receipt.tax}%):`, money(((Number(receipt.subtotal) || 0) * (Number(receipt.tax) || 0)) / 100));
-  if (Number(receipt.shipping) > 0) totalRow("Shipping:", money(Number(receipt.shipping) || 0));
-  doc.setDrawColor(203, 213, 225);
-  doc.line(totalsX, ty - 6, W - M, ty - 6);
-  ty += 4;
-  doc.setFont(fontName, "bold");
-  doc.setFontSize(13);
-  doc.setTextColor(...INK);
-  doc.text("Grand Total:", totalsX, ty + 6);
-  doc.text(money(Number(receipt.total) || 0), W - M, ty + 6, { align: "right" });
-
-  // Footer
-  const footerY = H - 48;
-  doc.setFont(fontName, "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(...GRAY);
-  doc.text("Thank you for your business!", W / 2, footerY, { align: "center" });
-  doc.setFontSize(8);
-  doc.text("BILLFLOW", W / 2, footerY + 14, { align: "center" });
-
-  return doc.output("blob");
 }
 
 function AuthScreen({
@@ -783,12 +455,6 @@ function AppContent() {
 
   const [previewReceipt, setPreviewReceipt] = useState<Receipt | null>(null);
   const [isExporting, setIsExporting] = useState(false);
-  const [showShareMenu, setShowShareMenu] = useState(false);
-  const [shareNotice, setShareNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    setShareNotice(null);
-  }, [previewReceipt]);
   const [showGuide, setShowGuide] = useState(false);
   // Branded loading splash: covers the first paint so there is no
   // unstyled flash while the app boots and the session restores.
@@ -1132,53 +798,19 @@ function AppContent() {
     }
   };
 
-  // Pre-capture the preview image in the background when it opens.
-  // Native sharing (navigator.share) must happen inside the tap's
-  // user-activation window (~seconds); capturing at tap time on slow
-  // phones blew that window and silently fell back to download-only.
-  // With the canvas already ready, sharing fires instantly on tap.
+  // Pre-capture the preview image in the background when it opens so
+  // Save PNG downloads instantly instead of making the user wait for
+  // the capture on slower phones.
   const captureCacheRef = useRef<{ key: string; promise: Promise<HTMLCanvasElement | null> } | null>(null);
-  // Fully-built share files (PNG Blob + PDF) prepared in the background.
-  // navigator.share() must fire while the tap's user activation is still
-  // alive; awaiting canvas.toBlob()/PDF assembly at tap time took seconds
-  // on slower phones and Chrome rejected the share (NotAllowedError),
-  // silently falling back to download. With files pre-built, the tap
-  // handler only awaits an already-resolved promise (a microtask).
-  const shareFileCacheRef = useRef<{ key: string; png: Promise<File | null>; pdf: Promise<File | null> } | null>(null);
   const captureKeyFor = (r: Receipt) =>
     [r.receiptNumber, r.templateStyle || "classic", r.currency || "", r.total, store.businessProfile.name || "", (store.businessProfile.logo || "").slice(0, 64)].join("|");
 
   useEffect(() => {
     if (!previewReceipt) return;
     void import("html-to-image").catch(() => {});
-    void import("jspdf").catch(() => {});
-    void loadPdfFonts().catch(() => {});
     const key = captureKeyFor(previewReceipt);
     if (captureCacheRef.current?.key !== key) {
       captureCacheRef.current = { key, promise: captureReceiptCanvas() };
-    }
-    if (shareFileCacheRef.current?.key !== key) {
-      const receiptSnapshot = previewReceipt;
-      const profileSnapshot = store.businessProfile;
-      const capturePromise = captureCacheRef.current!.promise;
-      shareFileCacheRef.current = {
-        key,
-        png: capturePromise
-          .then(async (canvas) => {
-            if (!canvas) return null;
-            const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-            return blob ? new File([blob], `Receipt-${receiptSnapshot.receiptNumber}.png`, { type: "image/png" }) : null;
-          })
-          .catch(() => null),
-        pdf: (async () => {
-          try {
-            const blob = await buildReceiptPdf(receiptSnapshot, profileSnapshot);
-            return new File([blob], `Receipt-${receiptSnapshot.receiptNumber}.pdf`, { type: "application/pdf" });
-          } catch {
-            return null;
-          }
-        })(),
-      };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewReceipt]);
@@ -1247,73 +879,6 @@ function AppContent() {
     };
     window.addEventListener("afterprint", cleanup);
     setTimeout(() => window.print(), 60);
-  };
-
-  const shareWhatsAppImage = async (kind: "image" | "pdf" = "image") => {
-    if (!previewReceipt) return;
-    setIsExporting(true);
-    try {
-      // Fast path: use the File pre-built in the background when the
-      // preview opened, so navigator.share() below fires within the
-      // tap's user-activation window. Building at tap time (toBlob/PDF
-      // assembly) made Chrome reject the share on slower phones.
-      let file: File | null = null;
-      const cachedShare = shareFileCacheRef.current;
-      if (cachedShare && cachedShare.key === captureKeyFor(previewReceipt)) {
-        file = await (kind === "pdf" ? cachedShare.pdf : cachedShare.png);
-      }
-      if (!file) {
-        if (kind === "pdf") {
-          // Real text-based PDF document (not a rasterized screenshot).
-          const blob = await buildReceiptPdf(previewReceipt, store.businessProfile);
-          file = new File([blob], `Receipt-${previewReceipt.receiptNumber}.pdf`, { type: "application/pdf" });
-        } else {
-          const canvas = await getCapturedCanvas();
-          if (!canvas) throw new Error("capture failed");
-          const imageBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-          if (!imageBlob) { setIsExporting(false); return; }
-          file = new File([imageBlob], `Receipt-${previewReceipt.receiptNumber}.png`, { type: "image/png" });
-        }
-      }
-
-      // Preferred path: native share sheet with the actual file (Android
-      // Chrome, newer Safari). Browsers without file sharing (desktop
-      // Chrome, iOS Safari) cannot attach files via a URL — wa.me only
-      // supports prefilled text, which is NOT what users want here. So
-      // fall back to downloading the file + clear instructions, and
-      // never silently send receipt text to WhatsApp.
-      let shared = false;
-      if (navigator.share) {
-        try {
-          // Attempt whenever the Share API exists (canShare is unreliable
-          // on some Android builds); unsupported payloads simply throw
-          // and we fall through to the download path below.
-          await navigator.share({ files: [file], title: `Receipt ${previewReceipt.receiptNumber}` });
-          shared = true;
-        } catch (e: any) {
-          if (e?.name === "AbortError") return; // user dismissed the sheet
-          console.warn("Native share unavailable, falling back to download", e);
-        }
-      }
-      if (!shared) {
-        const url = URL.createObjectURL(file);
-        const link = document.createElement("a");
-        link.download = file.name;
-        link.href = url;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-        setShareNotice(
-          kind === "pdf"
-            ? `PDF saved (${file.name}). Open WhatsApp, open the chat, then tap the attach button and choose the PDF.`
-            : `Image saved (${file.name}). Open WhatsApp, open the chat, then tap the attach button and choose the image.`
-        );
-      }
-    } catch (err) {
-      console.error("Share failed", err);
-      setShareNotice("Couldn't create the file. Try the Save PNG button instead.");
-    } finally {
-      setIsExporting(false);
-    }
   };
 
   const isSubTab = ["dashboard", "customers", "products", "settings"].includes(activeTab);
@@ -1606,58 +1171,7 @@ function AppContent() {
             <ReceiptPreview receipt={previewReceipt} businessProfile={store.businessProfile} isRegisteredUser={isRegisteredUser} printableId="printable-receipt" />
           </div>
 
-          {/* Share chooser: image vs PDF */}
-          {showShareMenu && (
-            <div className="absolute inset-0 z-[65] flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Share receipt">
-              <button type="button" aria-label="Cancel sharing" onClick={() => setShowShareMenu(false)} className="absolute inset-0 bg-[#0a0a12]/50" />
-              <div className="relative mx-3 mb-3 rounded-[24px] border p-3 shadow-2xl" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-                <p className="px-2 pb-2 text-[12px] font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-                  Share receipt
-                </p>
-                <button
-                  type="button"
-                  onClick={() => { setShowShareMenu(false); void shareWhatsAppImage("image"); }}
-                  className="tap-target flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition active:bg-[var(--canvas)]"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-                    <ImageDown className="h-5 w-5" />
-                  </span>
-                  <span>
-                    <span className="block text-[14px] font-bold" style={{ color: "var(--ink)" }}>As image (PNG)</span>
-                    <span className="text-[11px]" style={{ color: "var(--muted)" }}>Best for WhatsApp chats</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowShareMenu(false); void shareWhatsAppImage("pdf"); }}
-                  className="tap-target flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition active:bg-[var(--canvas)]"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-                    <FileText className="h-5 w-5" />
-                  </span>
-                  <span>
-                    <span className="block text-[14px] font-bold" style={ { color: "var(--ink)" }}>As PDF document</span>
-                    <span className="text-[11px]" style={{ color: "var(--muted)" }}>Print-ready A4 file</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowShareMenu(false)}
-                  className="tap-target mt-1 w-full rounded-2xl py-3 text-[13px] font-bold"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="shrink-0 space-y-2 border-t p-3" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-            {shareNotice && (
-              <p className="rounded-xl px-3 py-2.5 text-center text-[12px] font-semibold leading-relaxed" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-                {shareNotice}
-              </p>
-            )}
             <div className="flex gap-2">
               <button type="button" onClick={triggerPrint} className="tap-target flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-[13px] font-bold" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
                 <Printer className="h-4 w-4" /> Print / PDF
@@ -1666,9 +1180,6 @@ function AppContent() {
                 {isExporting ? <Loader className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Save PNG
               </button>
             </div>
-            <button type="button" onClick={() => setShowShareMenu(true)} disabled={isExporting} className="tap-target flex w-full items-center justify-center gap-2 rounded-2xl border py-3.5 text-[13px] font-bold disabled:opacity-50" style={{ background: "var(--canvas)", borderColor: "var(--line)", color: "var(--ink)" }}>
-              <Share2 className="h-4 w-4" /> Share on WhatsApp
-            </button>
           </div>
         </div>
       )}
