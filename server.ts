@@ -481,6 +481,11 @@ app.get("/api/dashboard", async (req, res) => {
   });
 });
 
+// Lightweight health check for external keep-alive pingers (no DB hit).
+app.get("/health", (_req, res) => {
+  res.json({ ok: true });
+});
+
 // Global Stats (public, no auth required)
 app.get("/api/stats", async (req, res) => {
   let stats = await StatsModel.findOne();
